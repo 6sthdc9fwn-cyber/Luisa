@@ -12,8 +12,7 @@
 body::before{content:"";position:fixed;inset:-10%;z-index:0;pointer-events:none;background:
   radial-gradient(45vw 45vh at 12% 8%,rgba(99,102,241,.42),transparent 65%),
   radial-gradient(40vw 40vh at 92% 12%,rgba(34,211,238,.24),transparent 65%),
-  radial-gradient(50vw 50vh at 68% 100%,rgba(167,139,250,.28),transparent 65%);animation:pvdrift 20s ease-in-out infinite alternate}
-@keyframes pvdrift{to{transform:translate3d(-2%,2%,0) scale(1.08)}}
+  radial-gradient(50vw 50vh at 68% 100%,rgba(167,139,250,.28),transparent 65%)}
 
 /* vetro */
 #nav,.card,.chart-box,.kpi,.dash-card,.settings-section,.mensile-section,.quad-box,.cat-group-card,.table-wrap{

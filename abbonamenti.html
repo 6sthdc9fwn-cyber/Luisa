@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abbonamenti — Finanze Personali</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
+<script src="tema.js"></script>
+<script src="icone.js"></script>
+<style>
+.abb-table td,.abb-table th{white-space:nowrap}
+.abb-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.abb-nome b{display:block;color:var(--text)}
+.abb-nome span{font-size:12px;color:var(--text2)}
+.abb-var{font-size:13px;font-weight:600;white-space:nowrap}
+.abb-var.su{color:var(--spese)}
+.abb-var.giu{color:var(--investimenti)}
+.abb-esclusi{margin-top:16px;font-size:14px;color:var(--text2)}
+.abb-esclusi summary{cursor:pointer;padding:6px 0}
+.abb-esclusi li{display:flex;align-items:center;gap:10px;padding:6px 0;list-style:none;border-bottom:1px solid var(--border)}
+.abb-esclusi ul{margin:6px 0 0;padding:0}
+.abb-bars .bar-row{grid-template-columns:minmax(90px,200px) 1fr 100px}
+</style>
+<link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+
+<script src="shell.js"></script>
+
+<main id="main">
+  <div class="page-header">
+    <h2>Abbonamenti</h2>
+    <p>Le spese ricorrenti delle Spese Programmate: quanto costano davvero in un anno</p>
+  </div>
+  <div class="kpi-grid" id="abb-kpi"></div>
+  <div>
+    <div class="card card-pad" style="margin-bottom:16px">
+      <div class="table-wrap"><table class="abb-table">
+        <thead><tr><th>Abbonamento</th><th class="num">Importo</th><th class="num">Al mese</th><th class="num">All’anno</th><th>Prossimo rinnovo</th><th>Variazione</th><th></th></tr></thead>
+        <tbody id="abb-tbody"></tbody>
+      </table></div>
+      <div id="abb-empty" class="empty" style="display:none">
+        <div class="icon"><span data-ic="repeat" data-s="40"></span></div>
+        <p>Nessuna spesa ricorrente</p>
+        <p style="font-size:14px;margin-top:6px">Gli abbonamenti si prendono dalle <a href="programmate.html">Spese Programmate</a> di tipo SPESE (mensili, annuali…).</p>
+      </div>
+      <details class="abb-esclusi" id="abb-esclusi"></details>
+    </div>
+    <div class="chart-box">
+      <h4><span data-ic="pie" data-s="18"></span> Costo annuo</h4>
+      <div class="bar-chart abb-bars" id="abb-bars"></div>
+    </div>
+  </div>
+</main>
+
+<div id="confirm-backdrop">
+  <div id="confirm-box">
+    <h4 id="confirm-title">Conferma</h4>
+    <p id="confirm-msg"></p>
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="confirmReject()">Annulla</button>
+      <button class="btn btn-danger" id="confirm-ok-btn" onclick="confirmAccept()">Elimina</button>
+    </div>
+  </div>
+</div>
+<div id="toast-container"></div>
+
+<script src="db.js"></script>
+<script>
+const PAGE_ID = 'abbonamenti';
+// quante volte all'anno si paga
+const VOLTE_ANNO = { Mensile: 12, Bimensile: 6, Trimestrale: 4, Semestrale: 2, Annuale: 1, Settimanale: 52, 'Bi-mensile': 26 };
+
+function renderCurrentPage() { renderAbbonamenti(); }
+
+const ricorrenti = () => (DB.global.programmate || []).filter(p => p.tipo === 'SPESE' && VOLTE_ANNO[p.periodicita]);
+
+// Variazione di prezzo: ultimo pagamento confermato contro quello di circa un anno prima
+// (o, se non c'è, il primo pagamento registrato)
+function variazione(p) {
+  const pag = [];
+  Object.values(DB.anni).forEach(b => (b.transazioni || []).forEach(t => { if (t._regolaId === p.id && t.stato !== 'Programmata') pag.push(t); }));
+  if (pag.length < 2) return null;
+  pag.sort((a, b) => a.data.localeCompare(b.data));
+  const ultimo = pag[pag.length - 1];
+  const annoPrima = isoData(new Date(dataLocale(ultimo.data).setFullYear(dataLocale(ultimo.data).getFullYear() - 1)));
+  const rif = pag.filter(t => t !== ultimo).sort((a, b) => Math.abs(giorniTra(a.data, annoPrima)) - Math.abs(giorniTra(b.data, annoPrima)))[0];
+  const diff = Math.round((ultimo.importo - rif.importo) * 100) / 100;
+  if (Math.abs(diff) < 0.01) return { diff: 0, da: rif };
+  return { diff, perc: rif.importo ? diff / rif.importo : 0, da: rif, a: ultimo };
+}
+
+function renderAbbonamenti() {
+  const oggi = isoData(new Date());
+  const tutti = ricorrenti().filter(p => !p.dataFine || p.dataFine >= oggi);
+  const lista = tutti.filter(p => !p.nonAbbonamento).map(p => {
+    const anno = p.importo * VOLTE_ANNO[p.periodicita];
+    return { p, anno, mese: anno / 12, prossimo: prossimaScadenzaRegola(p, oggi), v: variazione(p) };
+  }).sort((a, b) => b.anno - a.anno);
+  const esclusi = tutti.filter(p => p.nonAbbonamento);
+  const totAnno = lista.reduce((a, x) => a + x.anno, 0);
+  const tra30 = isoData(new Date(Date.now() + 30 * 86400000));
+  const prossimi = lista.filter(x => x.prossimo && x.prossimo <= tra30);
+  const aumentati = lista.filter(x => x.v && x.v.diff > 0);
+  document.getElementById('abb-kpi').innerHTML = `
+    <div class="kpi spese"><label>Costo al mese</label><div class="val">${fmtEur(totAnno / 12)}</div><div class="sub">${lista.length} ${lista.length === 1 ? 'abbonamento' : 'abbonamenti'}</div></div>
+    <div class="kpi spese"><label>Costo all’anno</label><div class="val">${fmtEur(totAnno)}</div><div class="sub">se restano tutti attivi</div></div>
+    <div class="kpi debiti"><label>Prossimi 30 giorni</label><div class="val">${fmtEur(prossimi.reduce((a, x) => a + x.p.importo, 0))}</div><div class="sub">${prossimi.length} rinnovi</div></div>
+    <div class="kpi ${aumentati.length ? 'spese' : 'investimenti'}"><label>Aumenti</label><div class="val">${aumentati.length}</div><div class="sub">${aumentati.length ? '+' + fmtEur(aumentati.reduce((a, x) => a + x.v.diff * VOLTE_ANNO[x.p.periodicita], 0)) + ' all’anno' : 'nessun aumento di prezzo'}</div></div>`;
+  document.getElementById('abb-empty').style.display = lista.length ? 'none' : '';
+  document.getElementById('abb-tbody').innerHTML = lista.map(x => {
+    const v = x.v;
+    const varHtml = !v ? '<span style="color:var(--text2);font-size:13px">—</span>' : v.diff === 0 ? '<span style="color:var(--text2);font-size:13px">invariato</span>'
+      : `<span class="abb-var ${v.diff > 0 ? 'su' : 'giu'}" title="da ${fmtEur(v.da.importo)} (${formatDateIt(v.da.data)}) a ${fmtEur(v.a.importo)} (${formatDateIt(v.a.data)})">${v.diff > 0 ? '▲ +' : '▼ −'}${fmt(Math.abs(v.diff))} (${v.diff > 0 ? '+' : '−'}${fmt(Math.abs(v.perc) * 100, 0)}%)</span>`;
+    const gg = x.prossimo ? giorniTra(oggi, x.prossimo) : null;
+    return `<tr>
+      <td class="abb-nome"><b>${esc(x.p.descrizione)}</b><span>${esc(x.p.categoria)} · ${esc(x.p.periodicita.toLowerCase())}</span></td>
+      <td class="num">${fmtEur(x.p.importo)}</td><td class="num">${fmtEur(x.mese)}</td><td class="num" style="font-weight:600">${fmtEur(x.anno)}</td>
+      <td>${x.prossimo ? formatDateIt(x.prossimo) + `<div style="font-size:12px;color:var(--text2)">${gg === 0 ? 'oggi' : gg === 1 ? 'domani' : 'tra ' + gg + ' giorni'}</div>` : '—'}</td>
+      <td>${varHtml}</td>
+      <td style="text-align:right"><button class="btn btn-icon btn-small" title="Non è un abbonamento: togli da questo elenco" onclick="escludi(${escA(x.p.id)}, true)">${icona('x', 16)}</button></td>
+    </tr>`;
+  }).join('');
+  const maxA = lista[0] ? lista[0].anno : 1;
+  document.getElementById('abb-bars').innerHTML = lista.slice(0, 12).map(x =>
+    `<div class="bar-row"><div class="bar-label" title="${esc(x.p.descrizione)}">${esc(x.p.descrizione)}</div><div class="bar-track"><div class="bar-fill" style="width:${(x.anno / maxA * 100).toFixed(1)}%;background:var(--spese)"></div></div><div class="bar-value">${fmtEur(x.anno)}</div></div>`).join('')
+    || '<p style="color:var(--text2)">Nessun dato</p>';
+  const ex = document.getElementById('abb-esclusi');
+  ex.style.display = esclusi.length ? '' : 'none';
+  ex.innerHTML = `<summary>${esclusi.length === 1 ? '1 spesa ricorrente tolta' : esclusi.length + ' spese ricorrenti tolte'} da questo elenco</summary><ul>` +
+    esclusi.map(p => `<li><span style="flex:1">${esc(p.descrizione)} · ${fmtEur(p.importo)} ${esc(p.periodicita.toLowerCase())}</span><button class="btn btn-secondary btn-small" onclick="escludi(${escA(p.id)}, false)">Rimetti</button></li>`).join('') + '</ul>';
+}
+
+function escludi(id, si) {
+  const p = (DB.global.programmate || []).find(x => x.id === id);
+  if (!p) return;
+  if (si) p.nonAbbonamento = true; else delete p.nonAbbonamento;
+  autoSave(); renderAbbonamenti();
+  toast(si ? `“${p.descrizione}” tolta dagli abbonamenti` : `“${p.descrizione}” rimessa tra gli abbonamenti`, 'success');
+}
+
+// INIT
+initDB();
+renderNavUser();
+document.querySelector(`[data-page="${PAGE_ID}"]`).classList.add('active');
+updateAnnoUI();
+renderAbbonamenti();
+</script>
+</body>
+</html>

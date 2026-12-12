@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="UTF-8"><title>Finanze Personali</title>
+<script>
+  // Il link nell'email porta qui con la sessione nell'indirizzo (#access_token=…): la passo alla pagina di accesso.
+  location.replace((/access_token|error_description/.test(location.hash) ? 'accesso.html' : 'dashboard.html') + location.hash);
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=dashboard.html"></noscript>
+</head><body><a href="dashboard.html">Apri Finanze Personali</a></body></html>

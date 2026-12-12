@@ -6,8 +6,22 @@
 <title>Programmate — Finanze Personali</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
 <script src="tema.js"></script>
 <script src="icone.js"></script>
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 
@@ -63,15 +77,16 @@
       <div class="form-group"><label>Conto</label><select id="pf-conto"></select></div>
       <div class="form-group">
         <label>Periodicità *</label>
-        <select id="pf-periodicita" required>
+        <select id="pf-periodicita" required onchange="aggiornaSpiegazione()">
           <option>Mensile</option><option>Settimanale</option><option>Bi-mensile</option>
           <option>Trimestrale</option><option>Semestrale</option><option>Annuale</option>
           <option>Una volta sola</option>
         </select>
       </div>
-      <div class="form-group"><label>Data inizio *</label><input type="date" id="pf-inizio" required></div>
-      <div class="form-group"><label>Giorno del mese</label><input type="number" id="pf-giorno" min="1" max="31" placeholder="es. 15"></div>
+      <div class="form-group"><label for="pf-inizio">Prima scadenza *</label><input type="date" id="pf-inizio" required onchange="aggiornaSpiegazione()"></div>
+      <div class="form-group full"><p id="pf-spiega" style="font-size:13px;color:var(--text2);margin:0"></p></div>
       <div class="form-group"><label>Data fine (opz.)</label><input type="date" id="pf-fine"></div>
+      <div class="form-group full"><label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:400;color:var(--text)"><input type="checkbox" id="pf-auto" style="width:18px;height:18px;min-height:0;accent-color:var(--reddito)"> Conferma automaticamente alla scadenza <span style="color:var(--text2);font-size:13px">(per addebiti fissi: mutuo, abbonamenti…)</span></label></div>
     </div>
     <div class="form-actions">
       <button class="btn btn-secondary" onclick="closeProgForm()">Annulla</button>
@@ -121,7 +136,7 @@ function renderProgrammate() {
 
   const tbody = document.getElementById('prog-tbody');
   const prog  = DB.global.programmate || [];
-  const V     = DB.global.valuta;
+  const V     = esc(DB.global.valuta);
   const todayStr = new Date().toISOString().slice(0,10);
 
   if (!prog.length) {
@@ -140,25 +155,26 @@ function renderProgrammate() {
     const hide      = isExpanded ? '' : 'display:none;';
 
     // Riga regola — cliccabile per espandere/collassare
-    html += `<tr style="background:var(--row);border-top:2px solid var(--border);cursor:pointer" onclick="toggleRule('${p.id}')">
+    html += `<tr style="background:var(--row);border-top:2px solid var(--border);cursor:pointer" onclick="toggleRule(${escA(p.id)})">
       <td style="font-weight:600">
         <span style="font-size:11px;margin-right:6px;color:var(--text2);display:inline-block;width:12px">${icona(isExpanded ? 'down' : 'right', 12)}</span>
-        ${p.descrizione}
+        ${esc(p.descrizione)}
         <span style="font-size:12px;font-weight:400;color:var(--text2);margin-left:6px">${txRegola.length} rate</span>
       </td>
-      <td>${p.categoria}</td>
-      <td><span class="badge badge-${p.tipo}">${p.tipo.slice(0,3)}</span></td>
+      <td>${esc(p.categoria)}</td>
+      <td><span class="badge badge-${esc(p.tipo)}">${esc(p.tipo.slice(0,3))}</span></td>
       <td class="td-num" style="font-weight:600">${V} ${fmt(p.importo)}</td>
-      <td>${p.conto}</td>
-      <td>${p.periodicita}</td>
-      <td style="font-size:13px;color:var(--text2)">${p.dataInizio} → ${p.dataFine||'∞'}</td>
+      <td>${esc(p.conto)}</td>
+      <td>${esc(p.periodicita)}${p.autoConferma ? ' <span title="Conferma automatica alla scadenza" style="font-size:11px;padding:1px 6px;border-radius:10px;background:color-mix(in srgb,var(--investimenti) 15%,transparent);color:var(--investimenti);white-space:nowrap">auto</span>' : ''}</td>
+      <td style="font-size:13px;color:var(--text2)">${esc(p.dataInizio)} → ${esc(p.dataFine||'∞')}</td>
       <td style="font-size:13px">
         <span style="color:var(--success);display:inline-flex;align-items:center;gap:4px;white-space:nowrap">${icona('check',16)} ${nConf}</span>
         <span style="color:var(--text2);margin-left:6px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap">${icona('hourglass',16)} ${nProg}</span>
       </td>
       <td onclick="event.stopPropagation()">
-        <button class="btn btn-icon btn-small" onclick="openProgForm('${p.id}')" title="Modifica">${icona('pencil',16)}</button>
-        <button class="btn btn-icon btn-small" onclick="deleteProgRule('${p.id}')" title="Elimina">${icona('trash',16)}</button>
+        ${p.tipo === 'DEBITI' && sezioneAttiva('debiti') ? `<a class="btn btn-icon btn-small" href="debiti.html#regola=${esc(encodeURIComponent(p.id))}" title="${(DB.global.debiti || []).some(d => d.regolaId === p.id) ? 'Piano di ammortamento: a che punto sei' : 'Aggiungi il piano di ammortamento'}">${icona('landmark',16)}</a>` : ''}
+        <button class="btn btn-icon btn-small" onclick="openProgForm(${escA(p.id)})" title="Modifica">${icona('pencil',16)}</button>
+        <button class="btn btn-icon btn-small" onclick="deleteProgRule(${escA(p.id)})" title="Elimina">${icona('trash',16)}</button>
       </td>
     </tr>`;
 
@@ -176,18 +192,18 @@ function renderProgrammate() {
             ? `<span class="stato" style="background:color-mix(in srgb,var(--spese) 15%,transparent);color:var(--danger)">${icona('xcircle',16)} Da confermare</span>`
             : `<span class="stato stato-Programmata">${icona('hourglass',16)} Programmata</span>`;
         const btnConferma = t.stato !== 'Confermata'
-          ? `<button class="btn btn-small" style="background:color-mix(in srgb,var(--investimenti) 16%,transparent);color:var(--investimenti);min-height:32px" onclick="confermaTx('${t.id}')" title="Conferma">${icona('tick',14)} Pagata</button>`
+          ? `<button class="btn btn-small" style="background:color-mix(in srgb,var(--investimenti) 16%,transparent);color:var(--investimenti);min-height:32px" onclick="confermaTx(${escA(t.id)})" title="Conferma">${icona('tick',14)} Pagata</button>`
           : '';
         html += `<tr style="${hide}font-size:13px;${t.stato==='Confermata'?'opacity:.5':''}">
           <td style="padding-left:32px;color:var(--text2);background:var(--row)">↳ ${formatDateIt(t.data)}</td>
-          <td style="background:var(--row)">${t.categoria}</td>
+          <td style="background:var(--row)">${esc(t.categoria)}</td>
           <td style="background:var(--row)"></td>
           <td class="td-num" style="background:var(--row)">${V} ${fmt(t.importo)}</td>
-          <td style="background:var(--row)">${t.conto}</td>
+          <td style="background:var(--row)">${esc(t.conto)}</td>
           <td style="background:var(--row)"></td>
           <td style="background:var(--row)"></td>
           <td style="background:var(--row)">${statoLabel}</td>
-          <td style="background:var(--row)">${btnConferma}<button class="btn btn-icon btn-small" onclick="deleteTransaction('${t.id}')" title="Elimina">${icona('trash',16)}</button></td>
+          <td style="background:var(--row)">${btnConferma}<button class="btn btn-icon btn-small" onclick="deleteTransaction(${escA(t.id)})" title="Elimina">${icona('trash',16)}</button></td>
         </tr>`;
       });
     }
@@ -211,14 +227,16 @@ function openProgForm(id) {
     document.getElementById('pf-conto').value       = p.conto;
     document.getElementById('pf-periodicita').value = p.periodicita;
     document.getElementById('pf-inizio').value      = p.dataInizio;
-    document.getElementById('pf-giorno').value      = p.giornoMese || '';
     document.getElementById('pf-fine').value        = p.dataFine || '';
+    document.getElementById('pf-auto').checked      = !!p.autoConferma;
   } else {
-    ['pf-desc','pf-importo','pf-giorno','pf-fine'].forEach(i => document.getElementById(i).value = '');
+    ['pf-desc','pf-importo','pf-fine'].forEach(i => document.getElementById(i).value = '');
     document.getElementById('pf-tipo').value  = '';
     document.getElementById('pf-cat').innerHTML = '<option value="">--</option>';
     document.getElementById('pf-inizio').value = `${annoAttivo}-01-01`;
+    document.getElementById('pf-auto').checked = false;
   }
+  aggiornaSpiegazione();
   document.getElementById('prog-backdrop').classList.add('open');
 }
 
@@ -237,7 +255,8 @@ function saveProgRule() {
   const tipo    = document.getElementById('pf-tipo').value;
   const cat     = document.getElementById('pf-cat').value;
   const importo = parseFloat(document.getElementById('pf-importo').value);
-  if (!desc||!tipo||!cat||isNaN(importo)||importo<=0) { toast('Compila tutti i campi obbligatori','error'); return; }
+  if (!desc||!tipo||!cat||isNaN(importo)||importo<=0||!document.getElementById('pf-inizio').value) { toast('Compila tutti i campi obbligatori','error'); return; }
+  const prec = editingProgId ? DB.global.programmate.find(x => x.id === editingProgId) : null;
   const p = {
     id: editingProgId || pidx(),
     descrizione: desc, tipo, categoria: cat, importo,
@@ -245,9 +264,11 @@ function saveProgRule() {
     conto: document.getElementById('pf-conto').value,
     periodicita: document.getElementById('pf-periodicita').value,
     dataInizio: document.getElementById('pf-inizio').value,
-    giornoMese: parseInt(document.getElementById('pf-giorno').value) || null,
-    dataFine: document.getElementById('pf-fine').value || null
+    dataFine: document.getElementById('pf-fine').value || null,
+    autoConferma: document.getElementById('pf-auto').checked || undefined
   };
+  if (prec && prec.esclusi) p.esclusi = prec.esclusi;
+  if (prec && prec.generaDal && prec.dataInizio === p.dataInizio) p.generaDal = prec.generaDal;
   if (!DB.global.programmate) DB.global.programmate = [];
   if (editingProgId) {
     const idx = DB.global.programmate.findIndex(x => x.id === editingProgId);
@@ -258,12 +279,33 @@ function saveProgRule() {
     toast('Regola aggiunta','success');
   }
   closeProgForm();
-  const n = generaTransazioniRegola(p, annoAttivo);
+  // modificando la regola si rifanno le transazioni ancora programmate (non quelle confermate o modificate a mano)
+  const n = prec ? rigeneraRegola(p) : generaTransazioniRegola(p, annoAttivo);
+  confermaAutomatiche();
   if (n > 0) toast(`+ ${n} transazione/i generate per ${annoAttivo}`,'success');
   autoSave(); renderProgrammate();
 }
 
 function editProgRule(id) { openProgForm(id); }
+
+// Spiega come vengono calcolate le scadenze a partire dalla prima
+function aggiornaSpiegazione() {
+  const el = document.getElementById('pf-spiega');
+  const per = document.getElementById('pf-periodicita').value, v = document.getElementById('pf-inizio').value;
+  if (!v) { el.textContent = 'Le scadenze successive si calcolano da questa data.'; return; }
+  const d = dataLocale(v), g = d.getDate(), mese = MESI[d.getMonth()].toLowerCase();
+  const fineMese = g > 28 ? ' (o l’ultimo giorno, nei mesi più corti)' : '';
+  el.textContent = {
+    'Mensile': `Ogni mese il giorno ${g}${fineMese}.`,
+    'Bimensile': `Ogni due mesi il giorno ${g}${fineMese}.`,
+    'Trimestrale': `Ogni tre mesi il giorno ${g}${fineMese}, a partire da ${mese}.`,
+    'Semestrale': `Ogni sei mesi il giorno ${g}${fineMese}, a partire da ${mese}.`,
+    'Annuale': `Ogni anno il ${g} ${mese}.`,
+    'Settimanale': `Ogni settimana, a partire dal ${formatDateIt(v)}.`,
+    'Bi-mensile': `Ogni due settimane, a partire dal ${formatDateIt(v)}.`,
+    'Una volta sola': `Solo il ${formatDateIt(v)}.`
+  }[per] || '';
+}
 
 function deleteProgRule(id) {
   const p   = DB.global.programmate.find(x => x.id === id);

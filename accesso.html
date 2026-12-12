@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Accesso — Finanze Personali</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="pwa.js"></script>
+<script>window.FINANZE_LINK_EMAIL = true; // accetta anche il link ricevuto via email</script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<style>
+  :root { --bg:#f5f5f2; --card:#fff; --text:#1d2430; --text2:#5d6675; --border:#dcdcd6; --accent:#1f3a5f; --err:#b3392d; --ok:#2e7d4f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --text:#e8eaee; --text2:#a0a8b5; --border:#333a45; --accent:#7fa6d8; --err:#ef7b6e; --ok:#6cc08f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:flex-start; justify-content:center; background:var(--bg); color:var(--text); font-family:'DM Sans', system-ui, sans-serif; padding:48px 16px; }
+  .card { width:100%; max-width:420px; background:var(--card); border:1px solid var(--border); border-radius:16px; padding:28px 24px; }
+  .logo { display:flex; align-items:center; gap:10px; margin-bottom:20px; font-weight:600; font-size:18px; }
+  .logo img { width:36px; height:36px; border-radius:9px; }
+  h1 { font-size:20px; margin:0 0 8px; }
+  p { color:var(--text2); line-height:1.5; margin:0 0 16px; font-size:15px; }
+  label { display:block; font-size:14px; font-weight:500; margin:14px 0 6px; }
+  input[type=email], input[type=password], input[type=text] { width:100%; font:inherit; font-size:16px; padding:12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); }
+  input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  button.primario { width:100%; margin-top:18px; padding:13px; border:0; border-radius:10px; background:var(--accent); color:#fff; font:inherit; font-size:16px; font-weight:600; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { button.primario { color:#10141a; } }
+  button.primario:disabled { opacity:.5; cursor:default; }
+  button.link { background:none; border:0; padding:0; color:var(--accent); font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; }
+  .riga-link { display:flex; justify-content:space-between; gap:12px; margin-top:16px; flex-wrap:wrap; }
+  .errore { color:var(--err); font-size:14px; margin-top:12px; min-height:1em; }
+  .vista { display:none; } .vista.attiva { display:block; }
+  .chiave { font-family:ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size:19px; letter-spacing:.5px; text-align:center; padding:16px 8px; border:2px dashed var(--accent); border-radius:12px; word-break:break-all; user-select:all; margin:8px 0 12px; }
+  .bottoni { display:flex; gap:8px; }
+  .bottoni button { flex:1; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); font:inherit; cursor:pointer; }
+  .spunta { display:flex; gap:10px; align-items:flex-start; margin-top:16px; font-size:14px; color:var(--text); }
+  .spunta input { margin-top:3px; width:18px; height:18px; }
+  .opzioni label { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin:10px 0; }
+  .opzioni input { margin-top:3px; }
+  .nota { font-size:13px; color:var(--text2); margin-top:6px; }
+  .avviso { background:color-mix(in srgb, var(--err) 10%, transparent); border-radius:10px; padding:12px; font-size:14px; color:var(--text); margin-bottom:12px; line-height:1.45; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="logo"><img src="icons/icon-192.png" alt=""> Finanze Personali</div>
+
+  <section class="vista" id="v-caricamento"><p>Un momento…</p></section>
+
+  <section class="vista" id="v-email">
+    <h1>Accedi</h1>
+    <p>Inserisci la tua email: ti mandiamo un codice di accesso. L’accesso è solo su invito.</p>
+    <form id="f-email">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <button class="primario" type="submit">Inviami il codice</button>
+      <div class="errore" id="e-email"></div>
+    </form>
+  </section>
+
+  <section class="vista" id="v-codice">
+    <h1>Controlla la posta</h1>
+    <p>Abbiamo mandato un’email a <b id="email-mostra"></b>. Se non la trovi, guarda nello spam.</p>
+    <p class="nota">Se l’email contiene un <b>link</b> invece del codice: sul computer basta cliccarlo. Sul telefono, se usi l’app installata, <b>non aprirlo</b>: tieni premuto il link, scegli <i>Copia link</i> e incollalo qui sotto.</p>
+    <form id="f-codice">
+      <label for="codice">Codice o link dell’email</label>
+      <input id="codice" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required>
+      <button class="primario" type="submit">Accedi</button>
+      <div class="errore" id="e-codice"></div>
+    </form>
+    <div class="riga-link"><button class="link" data-vai="v-email">Cambia email</button><button class="link" id="rimanda">Rimanda il codice</button></div>
+  </section>
+
+  <section class="vista" id="v-crea">
+    <h1>Scegli la tua passphrase</h1>
+    <p>I tuoi dati vengono cifrati su questo dispositivo con una passphrase che conosci solo tu. Nessuno, nemmeno chi gestisce il server, può leggerli.</p>
+    <form id="f-crea">
+      <label for="pp1">Passphrase (almeno 10 caratteri)</label>
+      <input id="pp1" type="password" autocomplete="new-password" minlength="10" required>
+      <div class="nota">Consiglio: 3–4 parole a caso, ad esempio “mare-lampada-verde-treno”.</div>
+      <label for="pp2">Ripeti la passphrase</label>
+      <input id="pp2" type="password" autocomplete="new-password" minlength="10" required>
+      <div class="opzioni" id="opz-dati">
+        <label id="opz-locale-l"><input type="radio" name="dati" value="locale"> Usa i dati già presenti su questo dispositivo</label>
+        <label><input type="radio" name="dati" value="file"> Importa un file JSON (da <i>Impostazioni → Esporta JSON</i> dell’app desktop)</label>
+        <input type="file" id="file-json" accept=".json,application/json" style="display:none">
+        <label><input type="radio" name="dati" value="vuoto"> Inizia da zero</label>
+      </div>
+      <button class="primario" type="submit">Continua</button>
+      <div class="errore" id="e-crea"></div>
+    </form>
+  </section>
+
+  <section class="vista" id="v-mostra-recupero">
+    <h1>La tua chiave di recupero</h1>
+    <div class="avviso">Se dimentichi la passphrase, questa chiave è <b>l’unico modo</b> per recuperare i dati. Non possiamo recuperarla noi. Salvala adesso: stampala, oppure tienila in un gestore di password.</div>
+    <div class="chiave" id="chiave-recupero"></div>
+    <div class="bottoni"><button type="button" id="copia">Copia</button><button type="button" id="scarica">Scarica .txt</button></div>
+    <label class="spunta"><input type="checkbox" id="salvata"> Ho salvato la chiave di recupero in un posto sicuro</label>
+    <button class="primario" id="conferma-crea" disabled>Crea il mio archivio cifrato</button>
+    <div class="errore" id="e-mostra"></div>
+  </section>
+
+  <section class="vista" id="v-sblocca">
+    <h1>Sblocca i tuoi dati</h1>
+    <p>Inserisci la passphrase per decifrare i dati su questo dispositivo.</p>
+    <form id="f-sblocca">
+      <input type="email" autocomplete="username" id="sblocca-user" style="display:none">
+      <label for="pp">Passphrase</label>
+      <input id="pp" type="password" autocomplete="current-password" required>
+      <button class="primario" type="submit">Sblocca</button>
+      <div class="errore" id="e-sblocca"></div>
+    </form>
+    <div class="riga-link"><button class="link" data-vai="v-recupera">Ho dimenticato la passphrase</button><button class="link" data-esci>Esci</button></div>
+  </section>
+
+  <section class="vista" id="v-recupera">
+    <h1>Recupera con la chiave</h1>
+    <p>Inserisci la chiave di recupero che hai salvato e scegli una nuova passphrase.</p>
+    <form id="f-recupera">
+      <label for="rk">Chiave di recupero</label>
+      <input id="rk" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      <label for="np1">Nuova passphrase (almeno 10 caratteri)</label>
+      <input id="np1" type="password" autocomplete="new-password" minlength="10" required>
+      <label for="np2">Ripeti la nuova passphrase</label>
+      <input id="np2" type="password" autocomplete="new-password" minlength="10" required>
+      <button class="primario" type="submit">Recupera e sblocca</button>
+      <div class="errore" id="e-recupera"></div>
+    </form>
+    <div class="riga-link"><button class="link" data-vai="v-sblocca">Torna indietro</button></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const V = window.FinanzeVault;
+  const $ = id => document.getElementById(id);
+  const DB_KEY = 'finanze_db', META_KEY = 'finanze_sync';
+  let emailCorrente = '', recuperoGenerato = '', datiIniziali = '', passphraseScelta = '';
+
+  function vai(id) {
+    document.querySelectorAll('.vista').forEach(v => v.classList.toggle('attiva', v.id === id));
+    document.querySelectorAll('.errore').forEach(e => { e.textContent = ''; });
+    const primo = document.querySelector('#' + id + ' input:not([type=hidden]):not([style*="none"])');
+    if (primo) setTimeout(() => primo.focus(), 50);
+  }
+  document.querySelectorAll('[data-vai]').forEach(b => b.addEventListener('click', () => vai(b.dataset.vai)));
+  document.querySelectorAll('[data-esci]').forEach(b => b.addEventListener('click', async () => {
+    await V.esci(); [DB_KEY, META_KEY].forEach(k => localStorage.removeItem(k)); vai('v-email');
+  }));
+
+  function occupato(form, si) {
+    form.querySelectorAll('button, input').forEach(el => { el.disabled = si; });
+  }
+  function messaggio(err) {
+    const m = (err && err.message) || String(err);
+    if (/signups? not allowed|user not found/i.test(m)) return 'Questo indirizzo non è abilitato. Chiedi un invito a chi gestisce l’app.';
+    if (/rate limit|too many|security purposes/i.test(m)) return 'Troppe richieste: aspetta qualche minuto e riprova.';
+    if (/expired|invalid/i.test(m) && /token|otp/i.test(m)) return 'Codice errato o scaduto.';
+    if (/chiave errata/.test(m)) return 'Passphrase o chiave non corretta.';
+    if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Connessione assente: riprova quando sei online.';
+    return 'Errore: ' + m;
+  }
+  function entra(testo, version, uid) {
+    localStorage.setItem(DB_KEY, testo);
+    localStorage.setItem(META_KEY, JSON.stringify({ uid, version, dirty: false }));
+    location.replace('dashboard.html');
+  }
+
+  // ── avvio ──
+  async function avvio() {
+    vai('v-caricamento');
+    if (!/^https?:$/.test(location.protocol)) { document.querySelector('#v-caricamento p').textContent = 'Questa pagina serve solo nella versione web.'; return; }
+    try {
+      if (/access_token|error_description/.test(location.hash)) {
+        // arrivo dal link nell'email: supabase-js legge la sessione dall'indirizzo
+        const m = /error_description=([^&]+)/.exec(location.hash);
+        if (!m) await V.utente(); // crea il client, che legge e salva la sessione dall'indirizzo
+        history.replaceState(null, '', location.pathname);
+        if (m) { vai('v-email'); $('e-email').textContent = 'Link non valido o scaduto: chiedi un nuovo codice.'; return; }
+      }
+      const u = await V.utente();
+      if (!u) { vai('v-email'); return; }
+      emailCorrente = u.email || '';
+      $('sblocca-user').value = emailCorrente;
+      const vault = await V.leggiVault(true);
+      if (!vault) { preparaCrea(); return; }
+      const meta = JSON.parse(localStorage.getItem(META_KEY) || 'null');
+      if (meta && meta.uid === u.id && localStorage.getItem(DB_KEY) && await V.leggiDekLocale(u.id)) {
+        location.replace('dashboard.html'); return;
+      }
+      vai('v-sblocca');
+    } catch (e) {
+      vai('v-email'); $('e-email').textContent = messaggio(e);
+    }
+  }
+
+  // ── email e codice ──
+  $('f-email').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const f = ev.target; emailCorrente = $('email').value.trim().toLowerCase();
+    occupato(f, true);
+    try { await V.inviaCodice(emailCorrente); $('email-mostra').textContent = emailCorrente; vai('v-codice'); }
+    catch (e) { $('e-email').textContent = messaggio(e); }
+    finally { occupato(f, false); }
+  });
+  $('rimanda').addEventListener('click', async () => {
+    try { await V.inviaCodice(emailCorrente); $('e-codice').textContent = 'Nuovo codice inviato.'; }
+    catch (e) { $('e-codice').textContent = messaggio(e); }
+  });
+  $('f-codice').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const f = ev.target; occupato(f, true);
+    try {
+      const val = $('codice').value.trim();
+      if (/token=/.test(val)) await V.verificaLink(val);
+      else await V.verificaCodice(emailCorrente, val.replace(/\D/g, ''));
+      await avvio();
+    }
+    catch (e) { $('e-codice').textContent = messaggio(e); }
+    finally { occupato(f, false); }
+  });
+
+  // ── creazione del vault ──
+  function preparaCrea() {
+    const haLocale = !!localStorage.getItem(DB_KEY);
+    $('opz-locale-l').style.display = haLocale ? '' : 'none';
+    document.querySelector(`#opz-dati input[value=${haLocale ? 'locale' : 'file'}]`).checked = true;
+    vai('v-crea');
+  }
+  function leggiFile(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result));
+      r.onerror = () => rej(r.error);
+      r.readAsText(file);
+    });
+  }
+  let fileScelto = null;
+  $('file-json').addEventListener('change', e => { fileScelto = e.target.files[0] || null; if (fileScelto) $('f-crea').requestSubmit(); });
+  $('f-crea').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const err = $('e-crea');
+    if ($('pp1').value.length < 10) { err.textContent = 'La passphrase deve avere almeno 10 caratteri.'; return; }
+    if ($('pp1').value !== $('pp2').value) { err.textContent = 'Le due passphrase non coincidono.'; return; }
+    const scelta = document.querySelector('#opz-dati input:checked').value;
+    try {
+      if (scelta === 'locale') datiIniziali = localStorage.getItem(DB_KEY);
+      else if (scelta === 'vuoto') datiIniziali = '{}'; // db.js completa i valori predefiniti al primo caricamento
+      else {
+        if (!fileScelto) { $('file-json').click(); return; }
+        const testo = await leggiFile(fileScelto);
+        const obj = JSON.parse(testo);
+        if (!obj || typeof obj !== 'object' || !(obj.global || obj.settings || obj.anni)) throw new Error('il file non sembra un export di Finanze Personali');
+        datiIniziali = testo;
+      }
+    } catch (e) { err.textContent = 'File non valido: ' + e.message; fileScelto = null; $('file-json').value = ''; return; }
+    passphraseScelta = $('pp1').value;
+    recuperoGenerato = V.nuovaChiaveRecupero();
+    $('chiave-recupero').textContent = recuperoGenerato;
+    $('salvata').checked = false; $('conferma-crea').disabled = true;
+    vai('v-mostra-recupero');
+  });
+  $('salvata').addEventListener('change', e => { $('conferma-crea').disabled = !e.target.checked; });
+  $('copia').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(recuperoGenerato); $('copia').textContent = 'Copiata ✓'; } catch (e) { $('copia').textContent = 'Selezionala e copiala'; }
+  });
+  $('scarica').addEventListener('click', () => {
+    const t = 'Finanze Personali — chiave di recupero\n\nAccount: ' + emailCorrente + '\nChiave: ' + recuperoGenerato +
+      '\n\nServe se dimentichi la passphrase. Conservala in un posto sicuro e non condividerla.\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain;charset=utf-8' }));
+    a.download = 'finanze-chiave-recupero.txt'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('conferma-crea').addEventListener('click', async () => {
+    const b = $('conferma-crea'); b.disabled = true; b.textContent = 'Cifratura in corso…';
+    try {
+      const u = await V.utente();
+      const r = await V.creaVault(passphraseScelta, datiIniziali, recuperoGenerato);
+      passphraseScelta = '';
+      entra(datiIniziali, r.version, u.id);
+    } catch (e) {
+      $('e-mostra').textContent = messaggio(e); b.disabled = false; b.textContent = 'Crea il mio archivio cifrato';
+    }
+  });
+
+  // ── sblocco e recupero ──
+  $('f-sblocca').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const f = ev.target; occupato(f, true);
+    try { const u = await V.utente(); const r = await V.sblocca($('pp').value); entra(r.testo, r.version, u.id); }
+    catch (e) { $('e-sblocca').textContent = messaggio(e); occupato(f, false); }
+  });
+  $('f-recupera').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const err = $('e-recupera');
+    if ($('np1').value.length < 10) { err.textContent = 'La passphrase deve avere almeno 10 caratteri.'; return; }
+    if ($('np1').value !== $('np2').value) { err.textContent = 'Le due passphrase non coincidono.'; return; }
+    const f = ev.target; occupato(f, true);
+    try { const u = await V.utente(); const r = await V.recupera($('rk').value, $('np1').value); entra(r.testo, r.version, u.id); }
+    catch (e) { err.textContent = messaggio(e); occupato(f, false); }
+  });
+
+  avvio();
+})();
+</script>
+</body>
+</html>

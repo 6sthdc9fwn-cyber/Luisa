@@ -93,3 +93,16 @@ table.cmp tr.tot td{font-weight:700}
 @media(max-width:600px){
   .grid4,.acc,.grid5{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Filtro conti (più conti selezionabili) */
+.cdd{position:relative}
+.cdd>summary{list-style:none;cursor:pointer;padding:6px 12px;border:1px solid var(--border);border-radius:999px;font-size:13px;color:var(--text);white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.cdd>summary::-webkit-details-marker{display:none}
+.cdd>summary::after{content:' ▾';color:var(--text2)}
+.cdd[open]>summary{border-color:var(--accent)}
+.cdd-pop{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:220px;padding:6px;border-radius:12px;border:1px solid var(--border);background:linear-gradient(var(--card),var(--card)),var(--bg);box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.cdd-pop label{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:14px;color:var(--text);cursor:pointer}
+.cdd-pop label:hover{background:color-mix(in srgb,var(--text2) 10%,transparent)}
+.cdd-pop label:first-child{border-bottom:1px solid var(--border);border-radius:8px 8px 0 0;margin-bottom:4px}
+.cdd-pop input{width:16px;height:16px;accent-color:var(--accent)}
+.cdd-pop i{width:10px;height:10px;border-radius:3px;flex:none}

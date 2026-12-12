@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Debiti — Finanze Personali</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
+<script src="tema.js"></script>
+<script src="icone.js"></script>
+<style>
+.deb-top{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.deb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.deb-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;cursor:pointer;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:12px;transition:.15s}
+.deb-card:hover{border-color:var(--debiti)}
+.deb-card:focus-visible{outline:2px solid var(--debiti);outline-offset:2px}
+.deb-card .nm{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.deb-card .nm b{font-size:17px;color:var(--text)}
+.deb-card .tp{font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.06em}
+.deb-card .big{font-family:'DM Serif Display',serif;font-size:24px;color:var(--text)}
+.deb-card .row{display:flex;justify-content:space-between;font-size:13px;color:var(--text2);gap:8px}
+.deb-card .row b{color:var(--text);font-weight:600}
+.deb-bar{height:10px;border-radius:6px;background:color-mix(in srgb,var(--debiti) 14%,transparent);overflow:hidden}
+.deb-bar > i{display:block;height:100%;background:var(--debiti);border-radius:6px}
+.deb-bar.lg{height:14px}
+.deb-estinto{font-size:12px;font-weight:600;color:var(--investimenti);text-transform:uppercase;letter-spacing:.05em}
+.deb-back{background:none;border:0;color:var(--text2);font:inherit;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:6px 0;margin-bottom:8px}
+.deb-back:hover{color:var(--text)}
+.deb-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.deb-head h2{font-family:'DM Serif Display',serif;font-size:28px;color:var(--text)}
+.deb-head p{color:var(--text2);font-size:15px;margin-top:4px}
+.deb-actions{display:flex;gap:8px;flex-wrap:wrap}
+.deb-progress{padding:20px 24px;margin-bottom:16px}
+.deb-progress .lbls{display:flex;justify-content:space-between;font-size:13px;color:var(--text2);margin-top:8px;gap:8px;flex-wrap:wrap}
+.deb-progress .lbls b{color:var(--text)}
+.deb-progress .pc{font-family:'DM Serif Display',serif;font-size:30px;color:var(--text);margin-bottom:8px}
+.deb-progress .pc small{font-family:inherit;font-size:15px;color:var(--text2);margin-left:6px}
+.deb-note{font-size:13px;color:var(--text2);margin-top:12px;line-height:1.5}
+.deb-piano td,.deb-piano th{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.deb-piano td:first-child,.deb-piano th:first-child,.deb-piano td:nth-child(2),.deb-piano th:nth-child(2){text-align:left}
+.deb-piano tr.pagata td{color:var(--text2)}
+.deb-piano tr.corrente td{background:color-mix(in srgb,var(--debiti) 10%,transparent);font-weight:600}
+.deb-piano .stato-p{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--investimenti);vertical-align:middle}
+.deb-piano .stato-f{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;border:1.5px solid var(--text2);vertical-align:middle;box-sizing:border-box}
+.deb-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:8px 0 16px;flex-wrap:wrap}
+.deb-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;font:inherit;font-size:14px;color:var(--text2);cursor:pointer;margin-bottom:-1px}
+.deb-tabs button.on{color:var(--text);border-bottom-color:var(--debiti);font-weight:600}
+.deb-drop{border:2px dashed var(--border);border-radius:var(--radius);padding:24px;text-align:center;color:var(--text2);cursor:pointer;display:block}
+.deb-drop:hover,.deb-drop.over{border-color:var(--debiti);color:var(--text)}
+.deb-drop input{display:none}
+.deb-prev{margin-top:16px;font-size:14px}
+.deb-prev .ok{padding:12px 14px;border-radius:8px;background:color-mix(in srgb,var(--investimenti) 10%,transparent);color:var(--text)}
+.deb-prev .ko{padding:12px 14px;border-radius:8px;background:color-mix(in srgb,var(--spese) 10%,transparent);color:var(--text)}
+.deb-prev .avv{margin-top:8px;color:var(--text2);font-size:13px}
+.deb-prev table{font-size:13px;margin-top:10px}
+.deb-prev td,.deb-prev th{padding:6px 10px;text-align:right;white-space:nowrap}
+.deb-prev td:first-child,.deb-prev th:first-child{text-align:left}
+.deb-sec-t{font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin:24px 0 4px}
+.deb-regola{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;margin-top:10px}
+.deb-regola .info{flex:1;min-width:200px}
+.deb-regola .info b{color:var(--text)}
+.deb-regola .info div{font-size:13px;color:var(--text2);margin-top:2px}
+.deb-crea{border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+.deb-crea > label{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--text);font-weight:500;cursor:pointer}
+.deb-crea > label input{width:18px;height:18px;min-height:0;accent-color:var(--debiti)}
+.deb-crea .opz{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media (max-width:600px){.deb-crea .opz{grid-template-columns:1fr}}
+.sim-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:end}
+.sim-grid .form-group input,.sim-grid .form-group select{min-height:40px;padding:8px 10px}
+.sim-ris{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+.sim-ris > div{padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--text2) 7%,transparent)}
+.sim-ris label{font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.06em}
+.sim-ris b{display:block;font-size:20px;color:var(--text);margin-top:2px;font-variant-numeric:tabular-nums}
+.sim-ris span{font-size:12px;color:var(--text2)}
+.sim-ris .top{background:color-mix(in srgb,var(--investimenti) 14%,transparent)}
+.sim-ris .top b{color:var(--investimenti)}
+@media (max-width:800px){.sim-grid,.sim-ris{grid-template-columns:1fr 1fr}}
+.deb-hint{font-size:13px;color:var(--text2);margin-bottom:8px;line-height:1.5}
+@media (max-width:700px){.deb-list{grid-template-columns:1fr}.deb-head h2{font-size:24px}}
+</style>
+<link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+
+<script src="shell.js"></script>
+
+<main id="main">
+  <!-- elenco -->
+  <section id="vista-elenco">
+    <div class="deb-top">
+      <div class="page-header" style="margin:0">
+        <h2>Debiti</h2>
+        <p>Mutui, prestiti e finanziamenti: a che punto sei con ognuno</p>
+      </div>
+      <button class="btn btn-primary" onclick="apriForm()"><span data-ic="plus" data-s="16"></span> Nuovo debito</button>
+    </div>
+    <div class="kpi-grid" id="deb-kpi"></div>
+    <div class="deb-list" id="deb-list"></div>
+    <div id="deb-regole"></div>
+    <div class="card" id="deb-empty" style="display:none">
+      <div class="empty">
+        <div class="icon"><span data-ic="landmark" data-s="40"></span></div>
+        <p>Nessun debito inserito</p>
+        <p style="font-size:14px;margin-top:6px">Aggiungi un mutuo o un prestito caricando il PDF del piano di ammortamento.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- dettaglio -->
+  <section id="vista-dettaglio" style="display:none">
+    <button class="deb-back" onclick="mostraElenco()"><span data-ic="left" data-s="16"></span> Tutti i debiti</button>
+    <div class="deb-head">
+      <div><h2 id="dd-nome"></h2><p id="dd-sub"></p></div>
+      <div class="deb-actions" id="dd-azioni"></div>
+    </div>
+    <div class="card deb-progress" id="dd-progress"></div>
+    <div class="kpi-grid" id="dd-kpi"></div>
+    <div class="chart-row">
+      <div class="chart-box">
+        <h4><span data-ic="trendDown" data-s="18"></span> Debito residuo</h4>
+        <div id="dd-chart-residuo"></div>
+      </div>
+      <div class="chart-box">
+        <h4><span data-ic="pie" data-s="18"></span> Dove vanno le rate</h4>
+        <div id="dd-ripartizione"></div>
+      </div>
+    </div>
+    <div class="chart-box" style="margin-bottom:16px">
+      <h4><span data-ic="report" data-s="18"></span> Capitale e interessi per anno</h4>
+      <div id="dd-chart-anni"></div>
+    </div>
+    <div class="card card-pad" id="dd-sim" style="margin-bottom:16px">
+      <h4 style="font-size:14px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px"><span data-ic="calc" data-s="18"></span> Simula un’estinzione anticipata</h4>
+      <p class="deb-hint">Quanto risparmi versando una somma in anticipo? È solo una simulazione: il piano non cambia.</p>
+      <div class="sim-grid">
+        <div class="form-group"><label for="sim-importo">Somma da versare (€)</label><input type="number" id="sim-importo" min="0" step="100" placeholder="es. 10000" oninput="simula()"></div>
+        <div class="form-group"><label for="sim-data">Quando</label><input type="date" id="sim-data" onchange="simula()"></div>
+        <div class="form-group"><label for="sim-modo">Dopo il versamento</label><select id="sim-modo" onchange="simula()"><option value="durata">Stessa rata, finisce prima</option><option value="rata">Stessa scadenza, rata più bassa</option></select></div>
+        <div class="form-group"><label for="sim-penale">Penale (%)</label><input type="number" id="sim-penale" min="0" max="10" step="0.1" value="0" oninput="simula()"></div>
+      </div>
+      <div id="sim-ris"></div>
+    </div>
+    <div class="card card-pad">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <h4 style="font-size:14px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin:0"><span data-ic="calendarDays" data-s="18"></span> Piano di ammortamento</h4>
+        <button class="btn btn-secondary btn-small" id="dd-tutto" onclick="pianoCompleto=!pianoCompleto;renderPiano()"></button>
+      </div>
+      <div class="table-wrap"><table class="deb-piano"><thead id="dd-piano-head"></thead><tbody id="dd-piano"></tbody></table></div>
+    </div>
+  </section>
+</main>
+
+<!-- FORM DEBITO -->
+<div class="form-modal-backdrop" id="deb-backdrop">
+  <div class="form-modal" style="width:min(720px,95vw)">
+    <h3 id="deb-form-title"><span data-ic="landmark" data-s="18"></span> Nuovo debito</h3>
+    <div class="form-grid">
+      <div class="form-group full"><label for="df-nome">Nome *</label><input type="text" id="df-nome" placeholder="es. Mutuo casa"></div>
+      <div class="form-group"><label for="df-tipo">Tipo</label>
+        <select id="df-tipo"><option>Mutuo</option><option>Prestito personale</option><option>Finanziamento auto</option><option>Finanziamento</option><option>Cessione del quinto</option><option>Altro</option></select></div>
+      <div class="form-group"><label for="df-cat">Categoria delle rate in Transazioni</label><select id="df-cat"></select></div>
+      <div class="form-group full"><label for="df-regola">Spesa programmata collegata</label><select id="df-regola" onchange="regolaScelta()"></select></div>
+      <div class="form-group full deb-crea" id="df-crea-box">
+        <label><input type="checkbox" id="df-crea" onchange="aggiornaCrea()"> Crea spesa programmata per le rate</label>
+        <div id="df-crea-opz" style="display:none">
+          <div class="opz">
+            <div class="form-group"><label for="df-conto">Conto di addebito</label><select id="df-conto"></select></div>
+            <div class="form-group"><label for="df-metodo">Metodo di pagamento</label><select id="df-metodo"></select></div>
+          </div>
+          <label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--text);cursor:pointer"><input type="checkbox" id="df-auto" checked style="width:18px;height:18px;min-height:0;accent-color:var(--debiti)"> Conferma le rate automaticamente alla scadenza</label>
+          <p class="deb-hint" id="df-crea-info" style="margin:10px 0 0"></p>
+        </div>
+      </div>
+      <div class="form-group"><label for="df-importo">Importo finanziato (€)</label><input type="number" id="df-importo" step="0.01" min="0" placeholder="dal piano"></div>
+      <div class="form-group"><label for="df-tasso">Tasso annuo TAN (%)</label><input type="number" id="df-tasso" step="0.001" min="0" placeholder="facoltativo"></div>
+      <div class="form-group"><label for="df-spesa">Spesa di incasso per rata (€)</label><input type="number" id="df-spesa" step="0.01" min="0" placeholder="es. 1,00" oninput="aggiornaCrea()"></div>
+      <div class="form-group" style="justify-content:flex-end"><p class="deb-hint" id="df-spesa-hint" style="margin:0">La commissione che la banca aggiunge a ogni rata: conta come parte del debito, non come spesa a parte.</p></div>
+      <div class="form-group full"><label for="df-note">Note</label><textarea id="df-note" placeholder="banca, numero pratica…"></textarea></div>
+    </div>
+
+    <div class="deb-sec-t">Piano di ammortamento</div>
+    <div class="deb-tabs" role="tablist">
+      <button type="button" data-tab="pdf" onclick="scegliTab('pdf')">Carica PDF</button>
+      <button type="button" data-tab="testo" onclick="scegliTab('testo')">Incolla testo</button>
+      <button type="button" data-tab="calcola" onclick="scegliTab('calcola')">Calcola</button>
+    </div>
+    <div data-pane="pdf">
+      <label class="deb-drop" id="df-drop">
+        <input type="file" id="df-file" accept="application/pdf,.pdf,.csv,.txt" onchange="fileScelto(this.files[0])">
+        <span data-ic="upload" data-s="28"></span>
+        <div style="margin-top:8px;font-weight:500" id="df-file-nome">Scegli il PDF del piano di ammortamento</div>
+        <div style="font-size:13px;margin-top:4px">oppure trascinalo qui · va bene anche un file CSV</div>
+      </label>
+    </div>
+    <div data-pane="testo" style="display:none">
+      <p class="deb-hint">Copia le righe del piano (dal PDF, da Excel o dal sito della banca) e incollale qui: una rata per riga, con la data e gli importi.</p>
+      <div class="form-group"><textarea id="df-testo" rows="7" placeholder="1  15/01/2026  727,02  327,02  400,00  149.672,98"></textarea></div>
+      <button type="button" class="btn btn-secondary btn-small" style="margin-top:8px" onclick="leggiTesto()">Leggi il testo</button>
+    </div>
+    <div data-pane="calcola" style="display:none">
+      <p class="deb-hint">Se non hai il piano, lo calcolo io con rata costante (ammortamento alla francese, il più comune).</p>
+      <div class="form-grid">
+        <div class="form-group"><label for="dc-importo">Importo (€) *</label><input type="number" id="dc-importo" step="0.01" min="0"></div>
+        <div class="form-group"><label for="dc-tasso">TAN (%) *</label><input type="number" id="dc-tasso" step="0.001" min="0"></div>
+        <div class="form-group"><label for="dc-rate">Numero di rate *</label><input type="number" id="dc-rate" step="1" min="1" placeholder="es. 300"></div>
+        <div class="form-group"><label for="dc-freq">Frequenza</label><select id="dc-freq"><option value="12">Mensile</option><option value="6">Bimestrale</option><option value="4">Trimestrale</option><option value="2">Semestrale</option><option value="1">Annuale</option></select></div>
+        <div class="form-group"><label for="dc-data">Data della prima rata *</label><input type="date" id="dc-data"></div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-small" style="margin-top:12px" onclick="calcola()">Calcola il piano</button>
+    </div>
+    <div class="deb-prev" id="df-prev"></div>
+
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="chiudiForm()">Annulla</button>
+      <button class="btn btn-primary" onclick="salvaDebito()"><span data-ic="save" data-s="16"></span> Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- CAMBIO TASSO -->
+<div class="form-modal-backdrop" id="tasso-backdrop">
+  <div class="form-modal">
+    <h3><span data-ic="percent" data-s="18"></span> Cambio del tasso</h3>
+    <p class="deb-hint">Per i mutui a tasso variabile: dalla data indicata il piano si ricalcola con il nuovo tasso sul debito residuo, con le stesse scadenze. Le rate precedenti non cambiano.</p>
+    <div class="form-grid">
+      <div class="form-group"><label for="tv-dal">Dalla rata del *</label><input type="date" id="tv-dal" oninput="anteprimaTasso()"></div>
+      <div class="form-group"><label for="tv-tan">Nuovo TAN (%) *</label><input type="number" id="tv-tan" min="0" step="0.001" oninput="anteprimaTasso()"></div>
+      <div class="form-group full" id="tv-regola-box"><label style="display:flex;align-items:center;gap:10px;font-weight:400;color:var(--text);cursor:pointer"><input type="checkbox" id="tv-regola" checked style="width:18px;height:18px;min-height:0;accent-color:var(--debiti)"> Aggiorna anche l’importo della spesa programmata collegata</label></div>
+    </div>
+    <div class="deb-prev" id="tv-prev"></div>
+    <div id="tv-storico"></div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="chiudiTasso()">Annulla</button>
+      <button class="btn btn-primary" onclick="applicaTasso()"><span data-ic="save" data-s="16"></span> Applica</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirm-backdrop">
+  <div id="confirm-box">
+    <h4 id="confirm-title">Conferma</h4>
+    <p id="confirm-msg"></p>
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="confirmReject()">Annulla</button>
+      <button class="btn btn-danger" id="confirm-ok-btn" onclick="confirmAccept()">Elimina</button>
+    </div>
+  </div>
+</div>
+<div id="toast-container"></div>
+
+<script src="db.js"></script>
+<script src="grafici.js"></script>
+<script src="debiti.js"></script>
+<script>
+const PAGE_ID = 'debiti';
+let debitoAperto = null, pianoCompleto = false;
+let bozza = null; // { piano, pdf: {nome, buffer}, senzaResiduo, grezzo }
+let editingDebito = null;
+
+const debiti = () => (DB.global.debiti = DB.global.debiti || []);
+const eur = v => fmtEur(v);
+const dataBreve = iso => { const [y, m] = iso.split('-'); return m + '/' + y.slice(2); };
+const durata = mesi => { const a = Math.floor(mesi / 12), m = mesi % 12; return [a ? a + (a === 1 ? ' anno' : ' anni') : '', m ? m + (m === 1 ? ' mese' : ' mesi') : ''].filter(Boolean).join(' e ') || 'meno di un mese'; };
+const mesiTra = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + (m2 - m1); };
+
+const regoleDebito = () => (DB.global.programmate || []).filter(p => p.tipo === 'DEBITI');
+const regola = id => (DB.global.programmate || []).find(p => p.id === id);
+const debitoDiRegola = id => debiti().find(d => d.regolaId === id);
+
+function renderCurrentPage() { if (debitoAperto) renderDettaglio(); else renderElenco(); }
+
+// ── ELENCO ─────────────────────────────────────────────
+function renderElenco() {
+  const lista = debiti();
+  const oggi = Debiti.oggiIso();
+  const libere = regoleDebito().filter(p => !debitoDiRegola(p.id));
+  document.getElementById('deb-regole').innerHTML = libere.length ? `<div class="deb-sec-t" style="margin-top:${lista.length ? 28 : 0}px">Dalle spese programmate</div>` +
+    `<p class="deb-hint">Queste rate sono già nelle spese programmate: aggiungi il piano di ammortamento per vedere a che punto sei, senza creare nuove spese.</p>` +
+    libere.map(p => `<div class="card deb-regola"><div class="info"><b>${esc(p.descrizione)}</b><div>${esc(p.categoria)} · ${eur(p.importo)} ${esc((p.periodicita || '').toLowerCase())}${p.dataFine ? ' · fino al ' + formatDateIt(p.dataFine) : ''}</div></div>
+      <button class="btn btn-primary btn-small" onclick="apriForm(null, ${escA(p.id)})"><span data-ic="upload" data-s="16"></span> Aggiungi piano</button></div>`).join('') : '';
+  hydrateIcone(document.getElementById('deb-regole'));
+  document.getElementById('deb-empty').style.display = lista.length || libere.length ? 'none' : '';
+  const kpi = document.getElementById('deb-kpi');
+  if (!lista.length) { kpi.innerHTML = ''; document.getElementById('deb-list').innerHTML = ''; return; }
+  const st = lista.map(d => Debiti.stato(d, oggi));
+  const attivi = st.filter(s => !s.estinto);
+  const resTot = st.reduce((a, s) => a + s.residuo, 0);
+  const impTot = st.reduce((a, s) => a + s.importo, 0);
+  const meseIso = oggi.slice(0, 7);
+  const rateMese = lista.reduce((a, d) => a + (d.piano || []).filter(p => p.d.slice(0, 7) === meseIso).reduce((x, p) => x + p.r + (d.spesaRata || 0), 0), 0);
+  const intFut = st.reduce((a, s) => a + s.intFuturi + s.speseFuture, 0);
+  const conSpese = st.some(s => s.speseFuture > 0);
+  kpi.innerHTML = `
+    <div class="kpi debiti"><label>Debito residuo</label><div class="val">${eur(resTot)}</div><div class="sub">${impTot ? fmt((1 - resTot / impTot) * 100, 0) + '% rimborsato' : ''}</div></div>
+    <div class="kpi debiti"><label>Rate di ${MESI[+oggi.slice(5, 7) - 1].toLowerCase()}</label><div class="val">${eur(rateMese)}</div><div class="sub">su ${attivi.length} ${attivi.length === 1 ? 'debito attivo' : 'debiti attivi'}</div></div>
+    <div class="kpi spese"><label>${conSpese ? 'Interessi e spese da pagare' : 'Interessi da pagare'}</label><div class="val">${eur(intFut)}</div><div class="sub">da qui alla fine</div></div>
+    <div class="kpi investimenti"><label>Capitale rimborsato</label><div class="val">${eur(impTot - resTot)}</div><div class="sub">su ${eur(impTot)} finanziati</div></div>`;
+  document.getElementById('deb-list').innerHTML = lista.map((d, k) => {
+    const s = st[k];
+    return `<button type="button" class="deb-card" onclick="apriDebito(${escA(d.id)})">
+      <div class="nm"><b>${esc(d.nome)}</b><span class="tp">${esc(d.tipo || '')}</span></div>
+      <div><div class="tp">Debito residuo</div><div class="big">${eur(s.residuo)}</div></div>
+      <div class="deb-bar" role="progressbar" aria-valuenow="${Math.round(s.perc * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="Rimborsato"><i style="width:${(s.perc * 100).toFixed(1)}%"></i></div>
+      <div class="row"><span><b>${fmt(s.perc * 100, 0)}%</b> rimborsato</span><span>${s.ratePagate}/${s.rateTotali} rate</span></div>
+      <div class="row">${s.estinto ? '<span class="deb-estinto">Estinto</span>' : s.prossima ? `<span>Prossima: <b>${eur(s.prossima.tot)}</b></span><span>${formatDateIt(s.prossima.d)}</span>` : '<span>Nessun piano</span>'}</div>
+    </button>`;
+  }).join('');
+}
+
+function mostraElenco() {
+  debitoAperto = null;
+  history.replaceState(null, '', location.pathname + location.search);
+  document.getElementById('vista-dettaglio').style.display = 'none';
+  document.getElementById('vista-elenco').style.display = '';
+  renderElenco();
+  window.scrollTo(0, 0);
+}
+function apriDebito(id) {
+  if (!debiti().some(d => d.id === id)) return mostraElenco();
+  debitoAperto = id; pianoCompleto = false;
+  history.replaceState(null, '', '#' + encodeURIComponent(id));
+  document.getElementById('vista-elenco').style.display = 'none';
+  document.getElementById('vista-dettaglio').style.display = '';
+  renderDettaglio();
+  window.scrollTo(0, 0);
+}
+
+// ── DETTAGLIO ──────────────────────────────────────────
+function renderDettaglio() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  if (!d) return mostraElenco();
+  const oggi = Debiti.oggiIso();
+  const s = Debiti.stato(d, oggi);
+  const piano = d.piano || [];
+  document.getElementById('dd-nome').textContent = d.nome;
+  const sub = [d.tipo, s.importo ? eur(s.importo) + ' finanziati' : '', d.tasso ? 'TAN ' + fmt(d.tasso, 3).replace(/0+$/, '').replace(/,$/, '') + '%' : '',
+    s.prima && s.ultima ? 'dal ' + formatDateIt(s.prima.d) + ' al ' + formatDateIt(s.ultima.d) : ''].filter(Boolean);
+  document.getElementById('dd-sub').textContent = sub.join(' · ');
+  document.getElementById('dd-azioni').innerHTML =
+    (d.pdf ? `<button class="btn btn-secondary btn-small" onclick="scaricaPdf()"><span data-ic="download" data-s="16"></span> PDF</button>` : '') +
+    (!s.estinto ? `<button class="btn btn-secondary btn-small" onclick="apriTasso()"><span data-ic="percent" data-s="16"></span> Tasso variabile</button>` : '') +
+    `<button class="btn btn-secondary btn-small" onclick="apriForm(${escA(d.id)})"><span data-ic="pencil" data-s="16"></span> Modifica</button>` +
+    `<button class="btn btn-danger btn-small" onclick="eliminaDebito()"><span data-ic="trash" data-s="16"></span> Elimina</button>`;
+
+  const fine = s.ultima ? s.ultima.d : null;
+  const mancano = fine && !s.estinto ? mesiTra(oggi, fine) : 0;
+  document.getElementById('dd-progress').innerHTML = `
+    <div class="pc">${fmt(s.perc * 100, 1)}%<small>del capitale rimborsato</small></div>
+    <div class="deb-bar lg" role="progressbar" aria-valuenow="${Math.round(s.perc * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="Capitale rimborsato"><i style="width:${(s.perc * 100).toFixed(1)}%"></i></div>
+    <div class="lbls"><span>Rimborsati <b>${eur(s.importo - s.residuo)}</b></span><span>Mancano <b>${eur(s.residuo)}</b></span></div>
+    ${s.estinto ? '<p class="deb-note"><b class="deb-estinto">Debito estinto</b> — tutte le rate del piano sono scadute.</p>'
+      : fine ? `<p class="deb-note">Ultima rata il <b>${formatDateIt(fine)}</b>: mancano ${durata(mancano)} (${s.rateTotali - s.ratePagate} rate).</p>` : ''}
+    ${(d.variazioni || []).length ? `<p class="deb-note">Tasso cambiato: ${d.variazioni.map(v => `<b>${fmt(v.tasso, 3).replace(/0+$/, '').replace(/,$/, '')}%</b> dal ${formatDateIt(v.dal)}`).join(' · ')}</p>` : ''}`;
+
+  const reg = Debiti.registrate(d);
+  document.getElementById('dd-kpi').innerHTML = `
+    <div class="kpi debiti"><label>Prossima rata</label><div class="val">${s.prossima ? eur(s.prossima.tot) : '—'}</div><div class="sub">${s.prossima ? formatDateIt(s.prossima.d) + ' · n. ' + s.prossima.n + (s.spesaRata ? ' · ' + fmt(s.prossima.r) + ' + ' + fmt(s.spesaRata) + ' spese' : '') : 'nessuna'}</div></div>
+    <div class="kpi debiti"><label>Rate pagate</label><div class="val">${s.ratePagate} / ${s.rateTotali}</div><div class="sub">${eur(s.pagato)} versati finora</div></div>
+    <div class="kpi spese"><label>Interessi</label><div class="val">${eur(s.intPagati)}</div><div class="sub">pagati · ancora ${eur(s.intFuturi)}</div></div>
+    <div class="kpi investimenti"><label>Ancora da versare</label><div class="val">${eur(s.daPagare)}</div><div class="sub">capitale + interessi${s.spesaRata ? ' + spese' : ''}</div></div>`;
+
+  // grafico residuo: tratto pieno fino a oggi, tratteggiato per il futuro
+  const box = document.getElementById('dd-chart-residuo');
+  if (piano.length) {
+    const etichette = [dataBreve(piano[0].d)].concat(piano.map(p => dataBreve(p.d)));
+    const titoli = ['Inizio'].concat(piano.map(p => 'Rata ' + p.n + ' · ' + formatDateIt(p.d)));
+    const valori = [s.importo].concat(piano.map(p => p.s));
+    const ultimaPagata = s.ratePagate; // indice nel grafico (0 = inizio)
+    Grafici.serie(box, {
+      etichette, titoli, altezza: 240, formato: eur, formatoAsse: Grafici.asseK,
+      serie: [
+        { nome: 'Residuo', valori: valori.map((v, k) => k <= ultimaPagata ? v : null), colore: 'var(--debiti)', area: true },
+        { nome: 'Previsto', valori: valori.map((v, k) => k >= ultimaPagata ? v : null), colore: 'var(--debiti)', tratteggio: true }
+      ],
+      descrizione: 'Debito residuo rata per rata. Usa le frecce per scorrere.'
+    });
+  } else box.innerHTML = '<p class="deb-note">Nessun piano caricato.</p>';
+
+  // ripartizione: capitale / interessi pagati e futuri
+  const tot = s.totRate || 1;
+  const voci = [
+    ['Capitale rimborsato', s.capPagato, 'var(--investimenti)'],
+    ['Interessi pagati', s.intPagati, 'var(--spese)'],
+    ['Capitale da rimborsare', s.residuo, 'color-mix(in srgb,var(--investimenti) 35%,transparent)'],
+    ['Interessi da pagare', s.intFuturi, 'color-mix(in srgb,var(--spese) 35%,transparent)']
+  ];
+  if (s.spesaRata) voci.splice(2, 0, ['Spese di incasso pagate', s.spesePagate, 'var(--debiti)']), voci.push(['Spese di incasso da pagare', s.speseFuture, 'color-mix(in srgb,var(--debiti) 35%,transparent)']);
+  const costo = s.totInteressi + s.totSpese;
+  document.getElementById('dd-ripartizione').innerHTML =
+    `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;margin-bottom:16px">${voci.map(v => v[1] > 0 ? `<i style="flex:${v[1]};background:${v[2]}" title="${esc(v[0])}"></i>` : '').join('')}</div>` +
+    voci.map(v => `<div style="display:flex;align-items:center;gap:8px;font-size:14px;line-height:2;color:var(--text2)"><i style="width:10px;height:10px;border-radius:3px;background:${v[2]};flex:none"></i><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v[0])}</span><b style="margin-left:auto;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap">${eur(v[1])}</b></div>`).join('') +
+    `<p class="deb-note">In totale il debito costa <b>${eur(costo)}</b>${s.totSpese ? ` (${eur(s.totInteressi)} di interessi + ${eur(s.totSpese)} di spese di incasso)` : ' di interessi'}: ${fmt(costo / tot * 100, 0)}% di quanto versi.</p>` +
+    (d.regolaId && regola(d.regolaId) ? `<p class="deb-note">Collegato alla spesa programmata “${esc(regola(d.regolaId).descrizione)}”: finora <b>${reg.n}</b> rate confermate in Transazioni, per <b>${eur(reg.totale)}</b>.</p>`
+      : d.categoria ? `<p class="deb-note">In Transazioni hai registrato <b>${reg.n}</b> rate con la categoria “${esc(d.categoria)}”, per <b>${eur(reg.totale)}</b>.</p>` : '');
+
+  // capitale e interessi per anno
+  const anni = {};
+  const sp = d.spesaRata || 0;
+  piano.forEach(p => { const y = p.d.slice(0, 4); (anni[y] = anni[y] || { c: 0, i: 0, s: 0 }); anni[y].c += p.c; anni[y].i += p.i; anni[y].s += sp; });
+  const ys = Object.keys(anni).sort();
+  if (ys.length) Grafici.serie(document.getElementById('dd-chart-anni'), {
+    etichette: ys, altezza: 220, formato: eur, formatoAsse: Grafici.asseK,
+    serie: [
+      { nome: 'Capitale', valori: ys.map(y => Math.round(anni[y].c * 100) / 100), colore: 'var(--investimenti)', tipo: 'barra' },
+      { nome: 'Interessi', valori: ys.map(y => Math.round(anni[y].i * 100) / 100), colore: 'var(--spese)', tipo: 'barra' }
+    ].concat(sp ? [{ nome: 'Spese di incasso', valori: ys.map(y => Math.round(anni[y].s * 100) / 100), colore: 'var(--debiti)', tipo: 'barra' }] : []),
+    extraTooltip: i => ['Totale versato', eur(anni[ys[i]].c + anni[ys[i]].i + anni[ys[i]].s)],
+    descrizione: 'Capitale e interessi pagati in ogni anno. Usa le frecce per scorrere.'
+  });
+  else document.getElementById('dd-chart-anni').innerHTML = '';
+  document.getElementById('dd-sim').style.display = s.estinto || !piano.length ? 'none' : '';
+  if (!document.getElementById('sim-data').value || document.getElementById('dd-sim').dataset.debito !== d.id) {
+    document.getElementById('dd-sim').dataset.debito = d.id;
+    document.getElementById('sim-data').value = s.prossima ? s.prossima.d : oggi;
+    document.getElementById('sim-importo').value = '';
+  }
+  simula();
+  renderPiano();
+  hydrateIcone(document.getElementById('vista-dettaglio'));
+}
+
+function renderPiano() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  if (!d) return;
+  const piano = d.piano || [];
+  const oggi = Debiti.oggiIso();
+  const corr = piano.findIndex(p => p.d > oggi);
+  // vista ridotta: le ultime 3 pagate e le prossime 12
+  const da = pianoCompleto ? 0 : Math.max(0, (corr < 0 ? piano.length : corr) - 3);
+  const a = pianoCompleto ? piano.length : Math.min(piano.length, da + 15);
+  const btn = document.getElementById('dd-tutto');
+  btn.style.display = piano.length > 15 ? '' : 'none';
+  btn.textContent = pianoCompleto ? 'Mostra solo le prossime' : `Mostra tutte (${piano.length})`;
+  const sp = d.spesaRata || 0;
+  document.getElementById('dd-piano-head').innerHTML = `<tr><th>N.</th><th>Scadenza</th><th>Rata</th>${sp ? '<th>Spese</th><th>Totale</th>' : ''}<th>Capitale</th><th>Interessi</th><th>Debito residuo</th></tr>`;
+  document.getElementById('dd-piano').innerHTML = piano.slice(da, a).map((p, k) => {
+    const idx = da + k, pagata = p.d <= oggi;
+    return `<tr class="${pagata ? 'pagata' : ''}${idx === corr ? ' corrente' : ''}">
+      <td><span class="${pagata ? 'stato-p' : 'stato-f'}" title="${pagata ? 'Pagata' : 'Da pagare'}"></span>${p.n}</td><td>${formatDateIt(p.d)}</td>
+      <td>${fmt(p.r)}</td>${sp ? `<td>${fmt(sp)}</td><td>${fmt(p.r + sp)}</td>` : ''}<td>${fmt(p.c)}</td><td>${fmt(p.i)}</td><td>${fmt(p.s)}</td></tr>`;
+  }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--text2)">Nessuna rata</td></tr>';
+}
+
+// ── Simulatore ──
+function simula() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  const box = document.getElementById('sim-ris');
+  const imp = parseFloat(document.getElementById('sim-importo').value);
+  if (!d || !(imp > 0)) { box.innerHTML = ''; return; }
+  const r = Debiti.simulaEstinzione(d, imp, document.getElementById('sim-data').value || Debiti.oggiIso(), document.getElementById('sim-modo').value, parseFloat(document.getElementById('sim-penale').value) || 0);
+  if (r.errore) { box.innerHTML = `<p class="deb-note">${esc(r.errore)}</p>`; return; }
+  const spese = r.speseRisparmiate ? ` + ${eur(r.speseRisparmiate)} di spese di incasso` : '';
+  const pen = r.penale ? ` − ${eur(r.penale)} di penale` : '';
+  if (r.totale) {
+    box.innerHTML = `<div class="sim-ris"><div class="top"><label>Risparmi</label><b>${eur(r.risparmio)}</b><span>interessi evitati${spese}${pen}</span></div>
+      <div><label>Per chiudere tutto</label><b>${eur(r.residuo + r.penale)}</b><span>debito residuo${r.penale ? ' + penale' : ''}</span></div>
+      <div><label>Rate evitate</label><b>${r.rateRestanti}</b><span>fino al ${formatDateIt(r.fineAttuale)}</span></div>
+      <div><label>Debito</label><b>Estinto</b><span>dal ${formatDateIt(r.nuovaFine)}</span></div></div>`;
+    return;
+  }
+  const durata2 = r.rateRestanti - r.nuoveRate;
+  box.innerHTML = `<div class="sim-ris"><div class="top"><label>Risparmi</label><b>${eur(r.risparmio)}</b><span>${eur(r.intAttuali - r.nuoviInteressi)} di interessi${spese}${pen}</span></div>
+    <div><label>Nuova rata</label><b>${eur(r.nuovaRata + (d.spesaRata || 0))}</b><span>${r.nuovaRata < r.rataAttuale ? 'era ' + eur(r.rataAttuale + (d.spesaRata || 0)) : 'invariata'}</span></div>
+    <div><label>Fine del debito</label><b>${formatDateIt(r.nuovaFine)}</b><span>${durata2 > 0 ? durata2 + ' rate in meno' : 'invariata'}</span></div>
+    <div><label>Debito residuo</label><b>${eur(r.nuovoResiduo)}</b><span>era ${eur(r.residuo)}</span></div></div>` +
+    (r.stimato ? '<p class="deb-note">Senza il TAN del debito, il tasso è stimato dagli interessi della prossima rata: inseriscilo con "Modifica" per un calcolo più preciso.</p>' : '');
+}
+
+// ── Cambio tasso (mutuo variabile) ──
+let tvPiano = null;
+function apriTasso() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  const s = Debiti.stato(d);
+  document.getElementById('tv-dal').value = s.prossima ? s.prossima.d : Debiti.oggiIso();
+  document.getElementById('tv-tan').value = d.tasso || '';
+  document.getElementById('tv-regola-box').style.display = d.regolaId && regola(d.regolaId) ? '' : 'none';
+  document.getElementById('tv-storico').innerHTML = d.pianoOriginale
+    ? `<p class="deb-note">Il piano è già stato ricalcolato ${d.variazioni.length} ${d.variazioni.length === 1 ? 'volta' : 'volte'}. <button type="button" class="btn btn-secondary btn-small" onclick="ripristinaPiano()">Torna al piano originale</button></p>` : '';
+  tvPiano = null; anteprimaTasso();
+  document.getElementById('tasso-backdrop').classList.add('open');
+}
+function chiudiTasso() { document.getElementById('tasso-backdrop').classList.remove('open'); tvPiano = null; }
+function anteprimaTasso() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  const dal = document.getElementById('tv-dal').value, tan = parseFloat(document.getElementById('tv-tan').value);
+  const prev = document.getElementById('tv-prev');
+  tvPiano = null;
+  if (!dal || !(tan >= 0) || document.getElementById('tv-tan').value === '') { prev.innerHTML = ''; return; }
+  const nuovo = Debiti.ricalcolaConTasso(d, dal, tan);
+  if (!nuovo) { prev.innerHTML = '<div class="ko">Dopo questa data non ci sono rate.</div>'; return; }
+  const k = nuovo.findIndex(x => x.d >= dal), prima = d.piano[k], dopo = nuovo[k];
+  const intPrima = d.piano.slice(k).reduce((a, x) => a + x.i, 0), intDopo = nuovo.slice(k).reduce((a, x) => a + x.i, 0);
+  tvPiano = nuovo;
+  prev.innerHTML = `<div class="ok">Dalla rata n. ${dopo.n} del ${formatDateIt(dopo.d)}: rata <b>${eur(dopo.r)}</b> (era ${eur(prima.r)}, ${dopo.r >= prima.r ? '+' : '−'}${eur(dopo.r - prima.r)}). Interessi da qui alla fine: ${eur(intDopo)} (${intDopo >= intPrima ? '+' : '−'}${eur(intDopo - intPrima)}).</div>`;
+}
+function applicaTasso() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  if (!tvPiano) { toast('Indica la data e il nuovo tasso', 'error'); return; }
+  const dal = document.getElementById('tv-dal').value, tan = parseFloat(document.getElementById('tv-tan').value);
+  if (!d.pianoOriginale) d.pianoOriginale = d.piano.map(x => Object.assign({}, x));
+  d.piano = tvPiano;
+  d.variazioni = (d.variazioni || []).filter(v => v.dal < dal).concat([{ dal, tasso: tan, il: Debiti.oggiIso() }]);
+  d.tasso = tan;
+  let msg = 'Piano ricalcolato con il nuovo tasso';
+  if (document.getElementById('tv-regola').checked) {
+    const imp = aggiornaRegolaDa(d, dal);
+    if (imp != null) msg += ` e spesa programmata a ${eur(imp)} dal ${formatDateIt(dal)}`;
+  }
+  autoSave(); chiudiTasso(); renderDettaglio(); toast(msg, 'success');
+}
+// Nuovo importo della spesa programmata collegata: vale per le rate programmate (non toccate a mano)
+// dalla data indicata in poi; quelle prima restano com'erano.
+function aggiornaRegolaDa(d, dal) {
+  const p = d.regolaId && regola(d.regolaId);
+  const prossima = d.piano.find(x => x.d >= dal);
+  if (!p || !prossima) return null;
+  p.importo = Math.round((prossima.r + (d.spesaRata || 0)) * 100) / 100;
+  Object.values(DB.anni).forEach(b => (b.transazioni || []).forEach(t => {
+    if (t._regolaId === p.id && t.stato === 'Programmata' && !t._modificata && t.data >= dal) t.importo = p.importo;
+  }));
+  return p.importo;
+}
+function ripristinaPiano() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  if (!d.pianoOriginale) return;
+  d.piano = d.pianoOriginale; delete d.pianoOriginale;
+  const primo = d.variazioni && d.variazioni[0];
+  delete d.variazioni;
+  if (primo) aggiornaRegolaDa(d, primo.dal);
+  autoSave(); chiudiTasso(); renderDettaglio();
+  toast('Ripristinato il piano originale' + (primo ? ' (ricorda di correggere il TAN con "Modifica")' : ''), 'success');
+}
+
+async function scaricaPdf() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  try {
+    const f = await Debiti.leggiPdf(d.id);
+    if (!f) { toast('Il PDF è salvato solo sul dispositivo dove l’hai caricato', 'error'); return; }
+    const url = URL.createObjectURL(new Blob([f.dati], { type: 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.download = f.nome || 'piano.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { toast('Non riesco a leggere il PDF: ' + e.message, 'error'); }
+}
+
+function eliminaDebito() {
+  const d = debiti().find(x => x.id === debitoAperto);
+  if (!d) return;
+  showConfirm('Elimina debito', `Eliminare “${d.nome}” e il suo piano di ammortamento? Le transazioni già registrate restano.`, 'Elimina', () => {
+    DB.global.debiti = debiti().filter(x => x.id !== d.id);
+    autoSave();
+    Debiti.eliminaPdf(d.id).catch(() => {});
+    toast('Debito eliminato');
+    mostraElenco();
+  });
+}
+
+// ── FORM ───────────────────────────────────────────────
+function apriForm(id, regolaId) {
+  // una spesa programmata che ha già il suo piano si apre in modifica
+  if (!id && regolaId && debitoDiRegola(regolaId)) id = debitoDiRegola(regolaId).id;
+  editingDebito = id || null;
+  bozza = null;
+  const d = id ? debiti().find(x => x.id === id) : null;
+  const rs = document.getElementById('df-regola');
+  const usate = new Set(debiti().filter(x => x !== d && x.regolaId).map(x => x.regolaId));
+  rs.innerHTML = '<option value="">— Nessuna —</option>' + regoleDebito().filter(p => !usate.has(p.id))
+    .map(p => `<option value="${esc(p.id)}">${esc(p.descrizione)} · ${eur(p.importo)}</option>`).join('');
+  document.getElementById('deb-form-title').innerHTML = icona('landmark', 18) + (d ? ' Modifica debito' : ' Nuovo debito');
+  document.getElementById('df-nome').value = d ? d.nome : '';
+  document.getElementById('df-tipo').value = d ? (d.tipo || 'Altro') : 'Mutuo';
+  const sel = document.getElementById('df-cat');
+  sel.innerHTML = '<option value="">— Nessuna —</option>' + allCategorie('DEBITI').map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  sel.value = d ? (d.categoria || '') : '';
+  document.getElementById('df-importo').value = d && d.importo ? d.importo : '';
+  document.getElementById('df-tasso').value = d && d.tasso ? d.tasso : '';
+  document.getElementById('df-spesa').value = d && d.spesaRata ? d.spesaRata : '';
+  document.getElementById('df-note').value = d ? (d.note || '') : '';
+  ['dc-importo', 'dc-tasso', 'dc-rate', 'dc-data'].forEach(k => document.getElementById(k).value = '');
+  document.getElementById('df-spesa-hint').textContent = 'La commissione che la banca aggiunge a ogni rata: conta come parte del debito, non come spesa a parte.';
+  rs.value = d ? (d.regolaId || '') : (regolaId || '');
+  if (!d && regolaId) regolaScelta();
+  document.getElementById('df-crea').checked = false;
+  populateContoSelect('df-conto');
+  populateMetodoSelect('df-metodo', getMetodi().includes('Addebito conto') ? 'Addebito conto' : '');
+  aggiornaCrea();
+  document.getElementById('df-file').value = '';
+  document.getElementById('df-file-nome').textContent = 'Scegli il PDF del piano di ammortamento';
+  document.getElementById('df-testo').value = '';
+  document.getElementById('df-prev').innerHTML = d && d.piano && d.piano.length
+    ? `<div class="ok">Piano attuale: ${d.piano.length} rate${d.pdf ? ' (da ' + esc(d.pdf.nome) + ')' : ''}. Carica un nuovo piano solo se vuoi sostituirlo.</div>` : '';
+  scegliTab('pdf');
+  document.getElementById('deb-backdrop').classList.add('open');
+  setTimeout(() => document.getElementById('df-nome').focus(), 50);
+}
+// scegliendo una spesa programmata si riprendono nome, categoria e tipo (se non già scritti)
+function regolaScelta() {
+  aggiornaCrea();
+  const p = regola(document.getElementById('df-regola').value);
+  if (!p) return;
+  const nome = document.getElementById('df-nome');
+  if (!nome.value.trim()) nome.value = p.descrizione;
+  const cat = document.getElementById('df-cat');
+  if (!cat.value && [...cat.options].some(o => o.value === p.categoria)) cat.value = p.categoria;
+  const testo = p.descrizione + ' ' + p.categoria, t = document.getElementById('df-tipo');
+  if (/mutuo/i.test(testo)) t.value = 'Mutuo';
+  else if (/auto|macchina/i.test(testo)) t.value = 'Finanziamento auto';
+  else if (/prestito/i.test(testo)) t.value = 'Prestito personale';
+  if (p.dataInizio && !document.getElementById('dc-data').value) document.getElementById('dc-data').value = p.dataInizio;
+  suggerisciSpesa();
+}
+// Se la spesa programmata collegata è un po' più alta della rata del piano, la differenza è la spesa di incasso
+// (es. regola 500,49 − rata 499,49 = 1,00). Si propone solo se il campo è vuoto.
+function suggerisciSpesa() {
+  const campo = document.getElementById('df-spesa');
+  const p = regola(document.getElementById('df-regola').value);
+  const esistente = editingDebito ? debiti().find(x => x.id === editingDebito) : null;
+  const piano = (bozza && bozza.piano) || (esistente && esistente.piano) || [];
+  if (!p || !piano.length || campo.value) return;
+  const oggi = Debiti.oggiIso();
+  const rif = piano.find(x => x.d > oggi) || piano[piano.length - 1];
+  const diff = Math.round((p.importo - rif.r) * 100) / 100;
+  if (diff > 0 && diff <= 20) {
+    campo.value = diff;
+    document.getElementById('df-spesa-hint').textContent = `Proposta: la spesa programmata è di ${eur(p.importo)}, la rata del piano di ${eur(rif.r)}. Correggi se non è giusto.`;
+  }
+}
+// ── Spesa programmata creata dal piano ──
+const PERIODICITA_MESI = { 1: 'Mensile', 2: 'Bimensile', 3: 'Trimestrale', 6: 'Semestrale', 12: 'Annuale' };
+function pianoInUso() {
+  const esistente = editingDebito ? debiti().find(x => x.id === editingDebito) : null;
+  return (bozza && bozza.piano) || (esistente && esistente.piano) || [];
+}
+function periodicitaPiano(piano) {
+  const salti = [];
+  for (let k = 1; k < Math.min(piano.length, 13); k++) salti.push(mesiTra(piano[k - 1].d, piano[k].d));
+  salti.sort((a, b) => a - b);
+  return PERIODICITA_MESI[salti[Math.floor(salti.length / 2)]] || 'Mensile';
+}
+// la regola parte dalla prossima rata, così non duplica i pagamenti già fatti e registrati
+function regolaDaPiano() {
+  const piano = pianoInUso();
+  const oggi = Debiti.oggiIso();
+  const prossima = piano.find(x => x.d > oggi);
+  if (!prossima) return null;
+  const spesa = Math.round((parseFloat(document.getElementById('df-spesa').value) || 0) * 100) / 100;
+  // la regola parte dalla prima rata con il giorno "tipico" del piano (es. il 31 per le rate a fine mese),
+  // così le scadenze seguono il piano; generaDal evita di creare le rate già passate
+  const conta = {};
+  piano.forEach(x => { const g = +x.d.slice(8); conta[g] = (conta[g] || 0) + 1; });
+  const giorno = +Object.entries(conta).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+  const base = piano.find(x => +x.d.slice(8) === giorno) || piano[0];
+  // l'ultima rata di solito differisce di pochi centesimi per gli arrotondamenti: non conta
+  const variabile = piano.slice(0, -1).some(x => x.d > oggi && Math.abs(x.r - prossima.r) > 0.5);
+  return { prossima, base, ultima: piano[piano.length - 1], periodicita: periodicitaPiano(piano), importo: Math.round((prossima.r + spesa) * 100) / 100, variabile };
+}
+function aggiornaCrea() {
+  const box = document.getElementById('df-crea-box');
+  box.style.display = document.getElementById('df-regola').value ? 'none' : '';
+  const on = document.getElementById('df-crea').checked;
+  document.getElementById('df-crea-opz').style.display = on ? '' : 'none';
+  if (!on) return;
+  const info = document.getElementById('df-crea-info');
+  const r = regolaDaPiano();
+  if (!pianoInUso().length) { info.textContent = 'Carica prima il piano: la spesa programmata userà le sue date e la sua rata.'; return; }
+  if (!r) { info.textContent = 'Tutte le rate del piano sono già scadute: non c’è niente da programmare.'; return; }
+  info.textContent = `${r.periodicita}: ${eur(r.importo)} dal ${formatDateIt(r.prossima.d)} al ${formatDateIt(r.ultima.d)}` +
+    (parseFloat(document.getElementById('df-spesa').value) > 0 ? ' (rata + spesa di incasso)' : '') + '. Le rate già passate non vengono create.' +
+    (r.variabile ? ' Attenzione: nel piano la rata cambia nel tempo, la spesa programmata userà quella della prossima scadenza.' : '');
+}
+function creaRegolaDebito(d) {
+  const r = regolaDaPiano();
+  if (!r) return null;
+  const p = { id: pidx(), descrizione: d.nome, tipo: 'DEBITI', categoria: d.categoria, importo: r.importo,
+    metodo: document.getElementById('df-metodo').value, conto: document.getElementById('df-conto').value,
+    periodicita: r.periodicita, dataInizio: r.base.d, generaDal: r.prossima.d, dataFine: r.ultima.d,
+    autoConferma: document.getElementById('df-auto').checked || undefined };
+  (DB.global.programmate = DB.global.programmate || []).push(p);
+  generaTransazioniRegola(p, annoAttivo);
+  return p;
+}
+function chiudiForm() { document.getElementById('deb-backdrop').classList.remove('open'); bozza = null; }
+
+function scegliTab(t) {
+  document.querySelectorAll('.deb-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', b.dataset.tab === t); });
+  document.querySelectorAll('[data-pane]').forEach(p => p.style.display = p.dataset.pane === t ? '' : 'none');
+}
+
+async function fileScelto(f) {
+  if (!f) return;
+  const prev = document.getElementById('df-prev');
+  document.getElementById('df-file-nome').textContent = f.name;
+  prev.innerHTML = '<div class="avv">Leggo il file…</div>';
+  try {
+    const buffer = await f.arrayBuffer();
+    const pdf = /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+    if (pdf && buffer.byteLength > 20 * 1024 * 1024) throw new Error('Il file è troppo grande (massimo 20 MB).');
+    const righe = pdf ? await Debiti.testoPdf(buffer.slice(0)) : new TextDecoder().decode(buffer).split(/\r?\n/);
+    mostraLettura(Debiti.leggiPiano(righe), pdf ? { nome: f.name, buffer } : null);
+  } catch (e) {
+    bozza = null;
+    prev.innerHTML = `<div class="ko">${esc(e.message || e)}</div>`;
+  }
+}
+function leggiTesto() {
+  const t = document.getElementById('df-testo').value;
+  if (!t.trim()) { toast('Incolla prima le righe del piano', 'error'); return; }
+  mostraLettura(Debiti.leggiPiano(t.split(/\r?\n/)), null);
+}
+function calcola() {
+  const imp = parseFloat(document.getElementById('dc-importo').value);
+  const tan = parseFloat(document.getElementById('dc-tasso').value);
+  const n = parseInt(document.getElementById('dc-rate').value);
+  const data = document.getElementById('dc-data').value;
+  const freq = parseInt(document.getElementById('dc-freq').value);
+  if (!(imp > 0) || !(tan >= 0) || !(n > 0) || n > 1200 || !data) { toast('Compila importo, TAN, numero di rate e data della prima rata', 'error'); return; }
+  const piano = Debiti.calcolaPiano(imp, tan, n, data, freq);
+  if (!document.getElementById('df-importo').value) document.getElementById('df-importo').value = imp;
+  if (!document.getElementById('df-tasso').value) document.getElementById('df-tasso').value = tan;
+  mostraLettura({ piano, avvisi: [] }, null);
+}
+
+function mostraLettura(ris, pdf) {
+  const prev = document.getElementById('df-prev');
+  if (ris.errore) { bozza = null; prev.innerHTML = `<div class="ko">${esc(ris.errore)}</div>`; return; }
+  bozza = { piano: ris.piano, grezzo: ris.grezzo, senzaResiduo: ris.senzaResiduo, pdf };
+  const p = ris.piano;
+  const cap = p.reduce((a, x) => a + x.c, 0), int = p.reduce((a, x) => a + x.i, 0);
+  const impIniz = Math.round((p[0].s + p[0].c) * 100) / 100;
+  const campo = document.getElementById('df-importo');
+  if (!campo.value || editingDebito) campo.value = impIniz;
+  const righe = p.length > 8 ? p.slice(0, 4).concat([null], p.slice(-3)) : p;
+  prev.innerHTML = `<div class="ok"><b>Trovate ${p.length} rate</b> dal ${formatDateIt(p[0].d)} al ${formatDateIt(p[p.length - 1].d)} · capitale ${eur(cap)} · interessi ${eur(int)}</div>` +
+    (ris.avvisi && ris.avvisi.length ? `<div class="avv">${ris.avvisi.map(esc).join('<br>')}</div>` : '') +
+    `<div class="table-wrap"><table><thead><tr><th>Scadenza</th><th>Rata</th><th>Capitale</th><th>Interessi</th><th>Residuo</th></tr></thead><tbody>` +
+    righe.map(x => x ? `<tr><td>${x.n}. ${formatDateIt(x.d)}</td><td>${fmt(x.r)}</td><td>${fmt(x.c)}</td><td>${fmt(x.i)}</td><td>${fmt(x.s)}</td></tr>` : '<tr><td colspan="5" style="text-align:center;color:var(--text2)">…</td></tr>').join('') +
+    `</tbody></table></div><div class="avv">Controlla che i numeri corrispondano al documento, poi premi Salva.</div>`;
+  suggerisciSpesa();
+  aggiornaCrea();
+  if (!document.getElementById('df-nome').value && pdf) document.getElementById('df-nome').value = pdf.nome.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 60);
+}
+
+async function salvaDebito() {
+  const nome = document.getElementById('df-nome').value.trim();
+  if (!nome) { toast('Dai un nome al debito', 'error'); return; }
+  const esistente = editingDebito ? debiti().find(x => x.id === editingDebito) : null;
+  if (!bozza && !(esistente && esistente.piano && esistente.piano.length)) { toast('Carica il PDF del piano, incolla le righe o calcolalo', 'error'); return; }
+  const crea = document.getElementById('df-crea').checked && !document.getElementById('df-regola').value;
+  if (crea && !document.getElementById('df-cat').value) { toast('Per creare la spesa programmata scegli la categoria delle rate', 'error'); return; }
+  const importo = parseFloat(document.getElementById('df-importo').value) || null;
+  const tasso = parseFloat(document.getElementById('df-tasso').value) || null;
+  const spesaRata = Math.max(0, Math.round((parseFloat(document.getElementById('df-spesa').value) || 0) * 100) / 100) || null;
+  const d = esistente || { id: 'd' + Date.now() + Math.random().toString(36).slice(2, 6), creato: new Date().toISOString(), pdf: null };
+  Object.assign(d, { nome, tipo: document.getElementById('df-tipo').value, categoria: document.getElementById('df-cat').value, importo, tasso, spesaRata, note: document.getElementById('df-note').value.trim(), regolaId: document.getElementById('df-regola').value || null });
+  if (bozza) {
+    // senza colonna del residuo il piano si ricalcola dall'importo indicato
+    d.piano = bozza.senzaResiduo && importo ? Debiti.completa(bozza.grezzo, importo) : bozza.piano;
+    delete d.pianoOriginale; delete d.variazioni; // nuovo piano: le variazioni di tasso del vecchio non valgono più
+    if (bozza.pdf) {
+      try { await Debiti.salvaPdf(d.id, bozza.pdf.nome, bozza.pdf.buffer); d.pdf = { nome: bozza.pdf.nome, dim: bozza.pdf.buffer.byteLength }; }
+      catch (e) { toast('Piano salvato, ma non sono riuscito a conservare il PDF', 'error'); }
+    } else if (d.pdf) { Debiti.eliminaPdf(d.id).catch(() => {}); d.pdf = null; }
+  }
+  if (!esistente) debiti().push(d);
+  let creata = null;
+  if (crea) { creata = creaRegolaDebito(d); if (creata) d.regolaId = creata.id; }
+  autoSave();
+  if (crea && creata) setTimeout(() => toast(`Creata la spesa programmata “${creata.descrizione}”: ${eur(creata.importo)} ${creata.periodicita.toLowerCase()}`, 'success'), 400);
+  else if (crea) setTimeout(() => toast('Spesa programmata non creata: tutte le rate sono già scadute', 'error'), 400);
+  chiudiForm();
+  toast(esistente ? 'Debito aggiornato' : 'Debito aggiunto', 'success');
+  apriDebito(d.id);
+}
+
+// trascina e rilascia
+(function () {
+  const z = document.getElementById('df-drop');
+  ['dragenter', 'dragover'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove('over'); }));
+  z.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) fileScelto(f); });
+})();
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('deb-backdrop').classList.contains('open')) chiudiForm();
+  if (document.getElementById('tasso-backdrop').classList.contains('open')) chiudiTasso();
+});
+
+// INIT
+initDB();
+renderNavUser();
+document.querySelector(`[data-page="${PAGE_ID}"]`).classList.add('active');
+updateAnnoUI();
+const daHash = decodeURIComponent(location.hash.slice(1));
+if (daHash.startsWith('regola=')) {
+  const rid = daHash.slice(7), dr = debitoDiRegola(rid);
+  if (dr) apriDebito(dr.id);
+  else { history.replaceState(null, '', location.pathname + location.search); renderElenco(); if (regola(rid)) apriForm(null, rid); }
+} else if (daHash && debiti().some(d => d.id === daHash)) apriDebito(daHash); else renderElenco();
+</script>
+</body>
+</html>

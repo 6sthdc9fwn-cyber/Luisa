@@ -6,8 +6,22 @@
 <title>Budget — Finanze Personali</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
 <script src="tema.js"></script>
 <script src="icone.js"></script>
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 
@@ -51,14 +65,14 @@ function renderBudget() {
   html += '<th>Anno</th></tr></thead><tbody>';
   for (const sec of [{tipo:'SPESE',label:'SPESE'},{tipo:'REDDITO',label:'REDDITO'},{tipo:'DEBITI',label:'DEBITI'}]) {
     for (const [gruppo, arr] of Object.entries(DB.global.categorie[sec.tipo])) {
-      html += `<tr class="budget-section-header"><td colspan="14">▸ ${sec.label} — ${gruppo}</td></tr>`;
+      html += `<tr class="budget-section-header"><td colspan="14">▸ ${sec.label} — ${esc(gruppo)}</td></tr>`;
       arr.forEach(cat => {
-        html += `<tr><td>${cat}</td>`;
+        html += `<tr><td>${esc(cat)}</td>`;
         let annual = 0;
         for (let m = 1; m <= 12; m++) {
           const v = budgetAnno()[cat]?.[m] || '';
           annual += parseFloat(v) || 0;
-          html += `<td><input type="number" step="1" min="0" value="${v}" data-cat="${cat}" data-mese="${m}" onchange="updateBudget(this)"></td>`;
+          html += `<td><input type="number" step="1" min="0" value="${esc(v)}" data-cat="${esc(cat)}" data-mese="${m}" onchange="updateBudget(this)"></td>`;
         }
         html += `<td style="font-weight:500">${annual ? fmt(annual,0) : '—'}</td></tr>`;
       });

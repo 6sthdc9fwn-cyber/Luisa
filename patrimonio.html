@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patrimonio — Finanze Personali</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
+<script src="tema.js"></script>
+<script src="icone.js"></script>
+<style>
+.pt-top{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.pt-sec{font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin:28px 0 10px;display:flex;align-items:center;gap:8px}
+.pt-sec .tot{margin-left:auto;color:var(--text);font-variant-numeric:tabular-nums;text-transform:none;letter-spacing:0}
+.pt-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.pt-bene{padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.pt-bene .nm{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.pt-bene .nm b{font-size:16px;color:var(--text)}
+.pt-bene .info{font-size:13px;color:var(--text2)}
+.pt-bene .val{font-family:'DM Serif Display',serif;font-size:24px;color:var(--text)}
+.pt-bene .row{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--text2);flex-wrap:wrap}
+.pt-bene .row b{color:var(--text)}
+.pt-bene .acts{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}
+.pt-su{color:var(--investimenti)!important}
+.pt-giu{color:var(--spese)!important}
+.pt-badge{font-size:11px;padding:2px 8px;border-radius:10px;background:color-mix(in srgb,var(--oro,#d39b1d) 18%,transparent);color:var(--oro,#d39b1d);white-space:nowrap}
+.pt-righe{padding:4px 18px}
+.pt-righe > div{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);font-size:14px;color:var(--text2)}
+.pt-righe > div:last-child{border-bottom:0}
+.pt-righe b{color:var(--text);font-variant-numeric:tabular-nums}
+.pt-quot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 18px;margin-bottom:16px;font-size:14px;color:var(--text2)}
+.pt-quot b{color:var(--text)}
+.switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;color:var(--text);font-weight:500}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .tr{width:40px;height:22px;border-radius:12px;background:color-mix(in srgb,var(--text2) 35%,transparent);position:relative;transition:.2s;flex:none}
+.switch .tr::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.switch input:checked + .tr{background:var(--investimenti)}
+.switch input:checked + .tr::after{left:21px}
+.switch input:focus-visible + .tr{outline:2px solid var(--reddito);outline-offset:2px}
+.pt-campi[hidden]{display:none}
+.pt-hint{font-size:13px;color:var(--text2);line-height:1.5}
+.pt-storico{margin-top:14px;font-size:13px}
+.pt-storico div{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);color:var(--text2)}
+.pt-storico b{color:var(--text);margin-left:auto;font-variant-numeric:tabular-nums}
+.pt-comp i{display:block}
+</style>
+<link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+
+<script src="shell.js"></script>
+
+<main id="main">
+  <div class="pt-top">
+    <div class="page-header" style="margin:0">
+      <h2>Patrimonio</h2>
+      <p>Tutto quello che possiedi, meno i debiti: conti, investimenti, case, veicoli, oro e altri beni</p>
+    </div>
+    <button class="btn btn-primary" onclick="apriForm()"><span data-ic="plus" data-s="16"></span> Aggiungi bene</button>
+  </div>
+  <div class="card pt-quot" id="pt-quot"></div>
+  <div id="pt-avviso"></div>
+  <div class="kpi-grid" id="pt-kpi"></div>
+  <div class="chart-row">
+    <div class="chart-box">
+      <h4><span data-ic="report" data-s="18"></span> Patrimonio netto nel tempo</h4>
+      <div id="pt-chart"></div>
+    </div>
+    <div class="chart-box">
+      <h4><span data-ic="pie" data-s="18"></span> Composizione</h4>
+      <div id="pt-comp" class="pt-comp"></div>
+    </div>
+  </div>
+  <div id="pt-beni"></div>
+  <div class="pt-sec"><span data-ic="banknote" data-s="16"></span> Conti e investimenti <span class="tot" id="pt-conti-tot"></span></div>
+  <div class="card pt-righe" id="pt-conti"></div>
+  <div class="pt-sec"><span data-ic="landmark" data-s="16"></span> Debiti <span class="tot" id="pt-deb-tot"></span></div>
+  <div class="card pt-righe" id="pt-debiti"></div>
+</main>
+
+<!-- FORM BENE -->
+<div class="form-modal-backdrop" id="bene-backdrop">
+  <div class="form-modal" style="width:min(680px,95vw)">
+    <h3 id="bene-title"><span data-ic="briefcase" data-s="18"></span> Aggiungi bene</h3>
+    <div class="form-grid">
+      <div class="form-group"><label for="bf-tipo">Tipo</label>
+        <select id="bf-tipo" onchange="mostraCampi()"><option value="immobile">Immobile</option><option value="veicolo">Veicolo</option><option value="oro">Oro o argento</option><option value="previdenza">Fondo pensione o TFR</option><option value="valore">Bene di valore</option><option value="altro">Altro</option></select></div>
+      <div class="form-group"><label for="bf-nome">Nome *</label><input type="text" id="bf-nome" placeholder="es. Casa via Roma"></div>
+      <div class="form-group"><label for="bf-acq-data" id="bf-acq-data-lbl">Data di acquisto</label><input type="date" id="bf-acq-data"></div>
+      <div class="form-group pt-campi" id="bf-acq-prezzo-box"><label for="bf-acq-prezzo">Prezzo di acquisto (€)</label><input type="number" id="bf-acq-prezzo" min="0" step="0.01"></div>
+
+      <!-- immobile -->
+      <div class="form-group pt-campi" data-tipo="immobile"><label for="bf-mq">Superficie (m²)</label><input type="number" id="bf-mq" min="0" step="1" oninput="calcolaDaMq()"></div>
+      <div class="form-group pt-campi" data-tipo="immobile"><label for="bf-pmq">Prezzo medio della zona (€/m²)</label><input type="number" id="bf-pmq" min="0" step="1" oninput="calcolaDaMq()"></div>
+      <div class="form-group pt-campi" data-tipo="immobile"><label for="bf-riv">Rivalutazione annua stimata (%)</label><input type="number" id="bf-riv" step="0.1" placeholder="es. 1,5 — facoltativa"></div>
+      <div class="form-group full pt-campi" data-tipo="immobile"><p class="pt-hint">Il prezzo medio al m² della zona lo trovi nelle <b>quotazioni OMI</b> dell’Agenzia delle Entrate (servizio “Quotazioni immobiliari” / GEOPOI, gratuito) o nelle pagine “Mercato immobiliare” dei siti di annunci. Con la rivalutazione annua il valore cresce da solo tra un aggiornamento e l’altro.</p></div>
+
+      <!-- veicolo -->
+      <div class="form-group pt-campi" data-tipo="veicolo"><label for="bf-imm">Data di immatricolazione</label><input type="date" id="bf-imm"></div>
+      <div class="form-group pt-campi" data-tipo="veicolo"><label for="bf-sp1">Svalutazione 1° anno (%)</label><input type="number" id="bf-sp1" min="0" max="90" step="1" placeholder="20"></div>
+      <div class="form-group pt-campi" data-tipo="veicolo"><label for="bf-spa">Svalutazione anni successivi (% all’anno)</label><input type="number" id="bf-spa" min="0" max="90" step="1" placeholder="12"></div>
+      <div class="form-group full pt-campi" data-tipo="veicolo"><p class="pt-hint">Il valore scende da solo con l’età del veicolo. Quando hai una valutazione vera (permuta, sito di auto usate) inseriscila con “Aggiorna valore”: la svalutazione ripartirà da lì.</p></div>
+
+      <!-- oro -->
+      <div class="form-group pt-campi" data-tipo="oro"><label for="bf-metallo">Metallo</label><select id="bf-metallo" onchange="aggiornaPurezze()"><option value="oro">Oro</option><option value="argento">Argento</option></select></div>
+      <div class="form-group pt-campi" data-tipo="oro"><label for="bf-grammi">Peso (grammi)</label><input type="number" id="bf-grammi" min="0" step="0.01"></div>
+      <div class="form-group pt-campi" data-tipo="oro"><label for="bf-purezza">Purezza</label><select id="bf-purezza"></select></div>
+      <div class="form-group full pt-campi" data-tipo="oro"><p class="pt-hint" id="bf-oro-hint"></p></div>
+
+      <div class="form-group full pt-campi" data-tipo="previdenza"><p class="pt-hint">Qui non c’è un prezzo di acquisto: puoi importare il file degli <b>importi versati</b> scaricato dall’area riservata del fondo (CSV o Excel) e, quando vuoi, inserire il <b>valore reale della posizione</b> dall’estratto conto. Il valore è l’ultimo inserito più i versamenti successivi. Conta solo nel patrimonio: non è un conto e non tocca saldi, entrate e spese.</p></div>
+      <div class="form-group"><label for="bf-valore" id="bf-valore-lbl">Valore attuale (€)</label><input type="number" id="bf-valore" min="0" step="0.01" placeholder="facoltativo"></div>
+      <div class="form-group pt-campi" id="bf-debito-box"><label for="bf-debito">Debito collegato</label><select id="bf-debito"></select></div>
+      <div class="form-group full"><label for="bf-note">Note</label><textarea id="bf-note" placeholder="indirizzo, targa, descrizione…"></textarea></div>
+      <div class="form-group pt-campi" data-modifica><label for="bf-vend-data" id="bf-vend-data-lbl">Venduto il</label><input type="date" id="bf-vend-data"></div>
+      <div class="form-group pt-campi" data-modifica><label for="bf-vend-prezzo" id="bf-vend-prezzo-lbl">Prezzo di vendita (€)</label><input type="number" id="bf-vend-prezzo" min="0" step="0.01"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="chiudiForm()">Annulla</button>
+      <button class="btn btn-primary" onclick="salvaBene()"><span data-ic="save" data-s="16"></span> Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- AGGIORNA VALORE -->
+<div class="form-modal-backdrop" id="val-backdrop">
+  <div class="form-modal">
+    <h3 id="val-title"><span data-ic="pencil" data-s="18"></span> Aggiorna valore</h3>
+    <div class="form-grid">
+      <div class="form-group"><label for="vf-data">Data</label><input type="date" id="vf-data"></div>
+      <div class="form-group"><label for="vf-valore" id="vf-valore-lbl">Valore (€)</label><input type="number" id="vf-valore" min="0" step="0.01"></div>
+      <div class="form-group pt-campi" id="vf-pmq-box"><label for="vf-pmq">oppure prezzo al m² (€)</label><input type="number" id="vf-pmq" min="0" step="1" oninput="valoreDaPmq()"></div>
+    </div>
+    <p class="pt-hint" id="vf-hint" style="margin-top:10px"></p>
+    <div id="vf-csv-box" class="pt-campi" style="margin-top:10px"><button class="btn btn-secondary btn-small" onclick="const id = valBene.id; chiudiVal(); apriCsv(id)"><span data-ic="upload" data-s="14"></span> Importa dal file del fondo</button></div>
+    <div class="pt-storico" id="vf-storico"></div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="chiudiVal()">Annulla</button>
+      <button class="btn btn-primary" onclick="salvaVal()"><span data-ic="save" data-s="16"></span> Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMPORTA CSV (fondi pensione) -->
+<div class="form-modal-backdrop" id="csv-backdrop">
+  <div class="form-modal" style="width:min(720px,95vw)">
+    <h3 id="csv-title"><span data-ic="upload" data-s="18"></span> Importa dal file del fondo</h3>
+    <p class="pt-hint">Scarica il file dall’area riservata del fondo (CSV o Excel .xlsx). Può contenere:</p>
+    <ul class="pt-hint" style="margin:6px 0 12px 18px"><li><b>importi versati</b> (contributi per mese o trimestre): si sommano al valore;</li><li><b>valore della posizione</b> per data (controvalore, saldo…);</li><li><b>quote e valore quota</b>: il valore è quote × valore quota.</li></ul>
+    <input type="file" id="csv-file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="csvScelto(this.files[0])">
+    <div id="csv-map" hidden style="margin-top:16px">
+      <div class="form-grid">
+        <div class="form-group"><label for="csv-modo">Il file contiene</label><select id="csv-modo" onchange="anteprimaCsv()"><option value="versamenti">Gli importi versati</option><option value="valore">Il valore della posizione</option><option value="quote">Quote e valore quota</option></select></div>
+        <div class="form-group pt-campi" id="csv-data-box"><label for="csv-data">Colonna della data</label><select id="csv-data" onchange="anteprimaCsv()"></select></div>
+        <div class="form-group pt-campi" id="csv-anno-box"><label for="csv-anno">Colonna dell’anno</label><select id="csv-anno" onchange="anteprimaCsv()"></select></div>
+        <div class="form-group pt-campi" id="csv-periodo-box"><label for="csv-periodo">Colonna del periodo</label><select id="csv-periodo" onchange="anteprimaCsv()"></select></div>
+        <div class="form-group pt-campi" id="csv-mesi-box"><label for="csv-mesi">Il periodo è</label><select id="csv-mesi" onchange="anteprimaCsv()"><option value="0">Il trimestre (1–4)</option><option value="1">Il mese (1–12)</option></select></div>
+        <div class="form-group pt-campi" id="csv-versato-box"><label for="csv-versato">Colonna dell’importo versato</label><select id="csv-versato" onchange="anteprimaCsv()"></select></div>
+        <div class="form-group pt-campi" id="csv-valore-box"><label for="csv-valore">Colonna del valore</label><select id="csv-valore" onchange="anteprimaCsv()"></select></div>
+        <div class="form-group pt-campi" id="csv-quote-box"><label for="csv-quote">Colonna delle quote</label><select id="csv-quote" onchange="anteprimaCsv()"></select></div>
+        <div class="form-group pt-campi" id="csv-nav-box"><label for="csv-nav">Colonna del valore quota</label><select id="csv-nav" onchange="anteprimaCsv()"></select></div>
+        <div class="form-group pt-campi" id="csv-mov-box"><label class="switch" style="margin-top:28px"><input type="checkbox" id="csv-mov" onchange="anteprimaCsv()"><span class="tr"></span> Le quote sono movimenti (da sommare)</label></div>
+      </div>
+      <p class="pt-hint" id="csv-info" style="margin-top:12px"></p>
+      <div class="pt-storico" id="csv-anteprima"></div>
+    </div>
+    <div id="csv-esistenti" class="pt-hint" style="margin-top:14px"></div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="chiudiCsv()">Annulla</button>
+      <button class="btn btn-primary" id="csv-ok" onclick="confermaCsv()" disabled><span data-ic="save" data-s="16"></span> Importa</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirm-backdrop">
+  <div id="confirm-box">
+    <h4 id="confirm-title">Conferma</h4>
+    <p id="confirm-msg"></p>
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="confirmReject()">Annulla</button>
+      <button class="btn btn-danger" id="confirm-ok-btn" onclick="confirmAccept()">Elimina</button>
+    </div>
+  </div>
+</div>
+<div id="toast-container"></div>
+
+<script src="db.js"></script>
+<script src="grafici.js"></script>
+<script src="patrimonio.js"></script>
+<script>
+const PAGE_ID = 'patrimonio';
+const P = Patrimonio, T = P.TIPI_BENE;
+const PUREZZE = { oro: [[999, '24 carati (999)'], [916, '22 carati (916)'], [750, '18 carati (750)'], [585, '14 carati (585)'], [375, '9 carati (375)']], argento: [[999, 'Argento puro (999)'], [925, 'Sterling (925)'], [800, '800']] };
+let editing = null, valBene = null;
+
+function renderCurrentPage() { render(); }
+const eurS = v => (v < 0 ? '−' : '') + fmtEur(v);
+const segno = v => (v >= 0 ? '+' : '−') + fmtEur(v);
+
+function render() {
+  renderQuot();
+  const st = P.storico();
+  const ora = P.attuale();
+  const oggi = P.oggiIso();
+  // KPI
+  const fa12 = st.find(x => x.y === new Date().getFullYear() - 1 && x.m === new Date().getMonth() + 1);
+  const inizioAnno = st.find(x => x.y === new Date().getFullYear() - 1 && x.m === 12);
+  document.getElementById('pt-kpi').innerHTML = `
+    <div class="kpi investimenti"><label>Patrimonio netto</label><div class="val">${eurS(ora.netto)}</div><div class="sub">${fa12 ? segno(ora.netto - fa12.netto) + ' in 12 mesi' : 'attività meno debiti'}</div></div>
+    <div class="kpi reddito"><label>Attività</label><div class="val">${fmtEur(ora.attivita)}</div><div class="sub">conti, investimenti e beni</div></div>
+    <div class="kpi debiti"><label>Debiti</label><div class="val">${fmtEur(ora.debiti)}</div><div class="sub">${ora.attivita ? fmt(ora.debiti / ora.attivita * 100, 0) + '% delle attività' : '—'}</div></div>
+    <div class="kpi ${inizioAnno && ora.netto < inizioAnno.netto ? 'spese' : 'investimenti'}"><label>Da inizio anno</label><div class="val">${inizioAnno ? segno(ora.netto - inizioAnno.netto) : '—'}</div><div class="sub">${inizioAnno ? 'rispetto al 31/12/' + inizioAnno.y : 'servono i dati dell’anno scorso'}</div></div>`;
+
+  // grafico
+  const box = document.getElementById('pt-chart');
+  if (st.length >= 2) {
+    const conDeb = st.some(x => x.debiti > 0);
+    Grafici.serie(box, {
+      etichette: st.map(x => MESI_SHORT[x.m - 1] + ' ' + String(x.y).slice(2)), titoli: st.map(x => MESI[x.m - 1] + ' ' + x.y),
+      altezza: 250, formato: eurS, formatoAsse: Grafici.asseK,
+      serie: [{ nome: 'Patrimonio netto', valori: st.map(x => Math.round(x.netto)), colore: 'var(--investimenti)', area: true }]
+        .concat(conDeb ? [{ nome: 'Attività', valori: st.map(x => Math.round(x.attivita)), colore: 'var(--reddito)', tratteggio: true },
+          { nome: 'Debiti', valori: st.map(x => Math.round(x.debiti)), colore: 'var(--debiti)', tratteggio: true }] : []),
+      extraTooltip: i => ['Beni (case, veicoli…)', fmtEur(Object.keys(T).reduce((a, t) => a + st[i][t], 0))],
+      descrizione: 'Patrimonio netto mese per mese. Usa le frecce per scorrere.'
+    });
+  } else box.innerHTML = '<p class="pt-hint">Il grafico compare dal secondo mese di dati.</p>';
+
+  // composizione
+  const voci = [['Liquidità', ora.liquidita, 'var(--investimenti)'], ['Investimenti', ora.investimenti, 'color-mix(in srgb,var(--investimenti) 55%,var(--reddito))']]
+    .concat(Object.entries(T).map(([k, t]) => [t.nome, ora[k], t.colore])).filter(v => v[1] > 0.005);
+  const tot = voci.reduce((a, v) => a + v[1], 0) || 1;
+  document.getElementById('pt-comp').innerHTML = voci.length ?
+    `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;margin-bottom:14px">${voci.map(v => `<i style="flex:${v[1]};background:${v[2]}" title="${esc(v[0])}"></i>`).join('')}</div>` +
+    voci.map(v => `<div style="display:flex;align-items:center;gap:8px;font-size:14px;line-height:2;color:var(--text2)"><i style="width:10px;height:10px;border-radius:3px;background:${v[2]};flex:none"></i><span>${esc(v[0])}</span><span style="margin-left:auto">${fmt(v[1] / tot * 100, 0)}%</span><b style="color:var(--text);min-width:110px;text-align:right;font-variant-numeric:tabular-nums">${fmtEur(v[1])}</b></div>`).join('') +
+    (ora.debiti ? `<div style="display:flex;gap:8px;font-size:14px;line-height:2;color:var(--text2);border-top:1px solid var(--border);margin-top:6px;padding-top:6px"><span>Debiti</span><b style="margin-left:auto;color:var(--debiti)">−${fmtEur(ora.debiti)}</b></div>` : '')
+    : '<p class="pt-hint">Nessun dato.</p>';
+
+  // avviso valori vecchi
+  const vecchi = P.daAggiornare();
+  document.getElementById('pt-avviso').innerHTML = vecchi.length ? `<div class="card pt-quot"><span style="color:var(--oro,#d39b1d);display:flex">${icona('alert', 20)}</span><span>Valore non aggiornato da più di un anno: ${vecchi.map(b => `<b>${esc(b.nome)}</b>`).join(', ')}.</span></div>` : '';
+
+  // beni per tipo
+  const lista = P.beni();
+  document.getElementById('pt-beni').innerHTML = Object.entries(T).map(([k, t]) => {
+    const bs = lista.filter(b => b.tipo === k).sort((a, b) => (!!a.venduto - !!b.venduto) || (P.valoreBene(b) - P.valoreBene(a)));
+    if (!bs.length) return '';
+    const totT = bs.reduce((a, b) => a + P.valoreBene(b), 0);
+    return `<div class="pt-sec">${icona(t.ic, 16)} ${esc(t.nome)} <span class="tot">${fmtEur(totT)}</span></div><div class="pt-list">${bs.map(cardBene).join('')}</div>`;
+  }).join('') || `<div class="card" style="margin-top:20px"><div class="empty"><div class="icon">${icona('briefcase', 40)}</div><p>Nessun bene inserito</p><p style="font-size:14px;margin-top:6px">Aggiungi casa, auto, oro, fondi pensione o altri beni per vedere il patrimonio completo.</p></div></div>`;
+
+  // conti
+  const conti = getConti().map(c => ({ c, v: valoreConto(c.nome) }));
+  document.getElementById('pt-conti-tot').textContent = fmtEur(ora.liquidita + ora.investimenti);
+  document.getElementById('pt-conti').innerHTML = conti.map(x => `<div><span>${esc(x.c.icona || '')} ${esc(x.c.nome)} <span style="font-size:12px">· ${({ banca: 'liquidità', investimenti: 'investimenti', entrambi: 'misto' })[tipoConto(x.c.nome)] || ''}</span></span><b>${eurS(x.v)}</b></div>`).join('') +
+    '<div style="font-size:12px">I saldi vengono dai tuoi conti (Impostazioni e Mese Corrente).</div>';
+
+  // debiti
+  const debs = (DB.global.debiti || []).map(d => ({ d, r: residuoDi(d, oggi) })).filter(x => x.r > 0);
+  document.getElementById('pt-deb-tot').textContent = ora.debiti ? '−' + fmtEur(ora.debiti) : fmtEur(0);
+  document.getElementById('pt-debiti').innerHTML = debs.length ? debs.map(x => `<div><span>${esc(x.d.nome)}${beneDiDebito(x.d.id) ? ` <span style="font-size:12px">· su ${esc(beneDiDebito(x.d.id).nome)}</span>` : ''}</span><b>−${fmtEur(x.r)}</b></div>`).join('')
+    : `<div>Nessun debito${sezioneAttiva('debiti') ? '' : ' (i mutui e i prestiti si inseriscono nella sezione Debiti)'}.</div>`;
+  hydrateIcone(document.getElementById('main'));
+}
+
+function valoreConto(nome) {
+  const y = new Date().getFullYear(), anni = anniDisponibili();
+  const anno = anni.includes(y) ? y : anni.filter(a => a < y).pop();
+  if (!anno) return 0;
+  const salvato = annoAttivo; annoAttivo = anno;
+  try { const sb = calcSaldoConto(nome, anno === y ? new Date().getMonth() + 1 : 12); return sb.inserito ?? sb.calcolato ?? 0; }
+  finally { annoAttivo = salvato; }
+}
+function residuoDi(d, iso) {
+  const salva = DB.global.debiti; DB.global.debiti = [d];
+  try { return residuoDebitiAl(iso); } finally { DB.global.debiti = salva; }
+}
+const beneDiDebito = id => P.beni().find(b => b.debitoId === id && !b.venduto);
+
+function descrizioneBene(b) {
+  if (b.tipo === 'immobile') return [b.mq ? b.mq + ' m²' : '', (() => { const v = P.ultimaValutazione(b); return v && v.prezzoMq ? fmt(v.prezzoMq, 0) + ' €/m²' : ''; })(), b.rivalutazione ? '+' + fmt(b.rivalutazione, 1) + '% l’anno' : ''].filter(Boolean).join(' · ');
+  if (b.tipo === 'veicolo') return [b.immatricolazione ? 'immatricolato nel ' + b.immatricolazione.slice(0, 4) : '', `−${b.svalPrimo ?? 20}% il 1° anno, −${b.svalAnnua ?? 12}%/anno`].filter(Boolean).join(' · ');
+  if (b.tipo === 'previdenza') return [b.acquisto && b.acquisto.data ? 'aderito nel ' + b.acquisto.data.slice(0, 4) : '', b.note || ''].filter(Boolean).join(' · ');
+  if (b.tipo === 'oro' && b.grammi) { const q = P.quotazione(b.metallo || 'oro', P.oggiIso()); return `${fmt(b.grammi, b.grammi % 1 ? 2 : 0)} g ${b.metallo === 'argento' ? 'argento' : 'oro'} ${b.purezza || 999}` + (q ? ` · ${fmt(q.eurG)} €/g puro` : ' · manca la quotazione'); }
+  return b.note || '';
+}
+// variazione rispetto a circa un anno prima (o al primo valore, se più recente)
+function andamentoPrev(b) {
+  const vs = (b.valutazioni || []).slice().sort((x, y) => x.d.localeCompare(y.d));
+  if (vs.length < 2) return null;
+  const ult = vs[vs.length - 1], unAnno = isoData(new Date(dataLocale(ult.d) - 365 * 86400000));
+  const rif = vs.filter(v => v.d <= unAnno).pop() || vs[0];
+  if (rif === ult) return null;
+  return { diff: ult.valore - rif.valore, testo: 'Dal ' + formatDateIt(rif.d) + ' (' + fmtEur(rif.valore) + ')' };
+}
+function cardBene(b) {
+  const v = P.valoreBene(b), oggi = P.oggiIso(), ult = P.ultimaValutazione(b);
+  const acq = b.tipo === 'previdenza' ? null : b.acquisto && b.acquisto.prezzo;
+  const prev = b.tipo === 'previdenza' && !(b.versamenti || []).length ? andamentoPrev(b) : null;
+  const vers = b.tipo === 'previdenza' && (b.versamenti || []).length ? P.versatoAl(b) : null;
+  const rend = vers != null && ult ? (b.venduto ? (b.venduto.prezzo || 0) : v) - vers : null;
+  const diff = acq ? (b.venduto ? (b.venduto.prezzo || 0) : v) - acq : null;
+  const deb = b.debitoId ? (DB.global.debiti || []).find(d => d.id === b.debitoId) : null;
+  const res = deb ? residuoDi(deb, oggi) : 0;
+  return `<div class="card pt-bene">
+    <div class="nm"><b>${esc(b.nome)}</b>${b.venduto ? `<span class="pt-badge">${b.tipo === 'previdenza' ? 'riscattato' : 'venduto'}</span>` : P.daAggiornare().includes(b) ? '<span class="pt-badge">da aggiornare</span>' : ''}</div>
+    <div class="info">${esc(descrizioneBene(b))}</div>
+    <div class="val">${b.venduto ? fmtEur(b.venduto.prezzo || 0) : fmtEur(v)}</div>
+    ${acq ? `<div class="row"><span>Acquistato ${b.acquisto.data ? 'nel ' + b.acquisto.data.slice(0, 4) : ''} a ${fmtEur(acq)}</span><b class="${diff >= 0 ? 'pt-su' : 'pt-giu'}">${segno(diff)} (${diff >= 0 ? '+' : '−'}${fmt(Math.abs(diff) / acq * 100, 0)}%)</b></div>` : ''}
+    ${vers != null ? `<div class="row"><span>Versati ${fmtEur(vers)} <span style="font-size:12px">(${b.versamenti.length} versamenti, ultimo il ${formatDateIt(b.versamenti[b.versamenti.length - 1].d)})</span></span>${rend != null ? `<b class="${rend >= 0 ? 'pt-su' : 'pt-giu'}">${segno(rend)} (${rend >= 0 ? '+' : '−'}${fmt(Math.abs(rend) / (vers || 1) * 100, 1)}%)</b>` : ''}</div>` : ''}
+    ${prev ? `<div class="row"><span>${prev.testo}</span><b class="${prev.diff >= 0 ? 'pt-su' : 'pt-giu'}">${segno(prev.diff)}</b></div>` : ''}
+    ${deb && !b.venduto ? `<div class="row"><span>${esc(deb.nome)}: −${fmtEur(res)}</span><span>di tuo <b>${fmtEur(v - res)}</b></span></div>` : ''}
+    <div class="row"><span>${b.venduto ? (b.tipo === 'previdenza' ? 'Riscattato il ' : 'Venduto il ') + formatDateIt(b.venduto.data) : ult ? 'Valore aggiornato il ' + formatDateIt(ult.d) + (b.tipo === 'veicolo' || (b.tipo === 'immobile' && b.rivalutazione) ? ', poi stimato' : vers != null && b.versamenti.some(x => x.d > ult.d) ? ', più i versamenti successivi' : '') : vers != null ? 'Somma dei versamenti: inserisci il valore reale per vedere il rendimento' : b.tipo === 'oro' && b.grammi ? 'Valore dalla quotazione' : b.tipo === 'veicolo' ? 'Stimato in base all’età' : b.tipo === 'immobile' && b.rivalutazione ? 'Stimato dal prezzo di acquisto' : 'Valore di acquisto'}</span></div>
+    <div class="acts">
+      ${b.venduto ? '' : `<button class="btn btn-secondary btn-small" onclick="apriVal(${escA(b.id)})">${icona('pencil', 14)} ${b.tipo === 'oro' && b.grammi ? 'Quotazione' : 'Aggiorna valore'}</button>`}
+      ${b.tipo === 'previdenza' && !b.venduto ? `<button class="btn btn-secondary btn-small" onclick="apriCsv(${escA(b.id)})">${icona('upload', 14)} Importa</button>` : ''}
+      <button class="btn btn-icon btn-small" onclick="apriForm(${escA(b.id)})" title="Modifica">${icona('impostazioni', 16)}</button>
+      <button class="btn btn-icon btn-small" onclick="eliminaBene(${escA(b.id)})" title="Elimina">${icona('trash', 16)}</button>
+    </div></div>`;
+}
+
+// ── Quotazioni ──
+function renderQuot() {
+  const auto = !!DB.global.quotazioniAuto;
+  const oggi = P.oggiIso(), qo = P.quotazione('oro', oggi), qa = P.quotazione('argento', oggi);
+  const usaOro = P.beni().some(b => b.tipo === 'oro' && b.grammi > 0);
+  const el = document.getElementById('pt-quot');
+  el.style.display = usaOro || auto ? '' : 'none';
+  el.innerHTML = `<label class="switch"><input type="checkbox" ${auto ? 'checked' : ''} onchange="impostaAuto(this.checked)"><span class="tr"></span> Quotazioni automatiche di oro e argento</label>
+    <span>${qo ? `Oro <b>${fmt(qo.eurG)} €/g</b>` : ''}${qa ? ` · Argento <b>${fmt(qa.eurG)} €/g</b>` : ''}${qo ? ` · ${qo.fonte === 'auto' ? 'aggiornate' : 'inserite a mano'} il ${formatDateIt(qo.d)}` : ''}</span>
+    ${auto ? `<button class="btn btn-secondary btn-small" onclick="aggiornaOra()">Aggiorna ora</button>` : ''}
+    <span class="pt-hint" style="flex-basis:100%">${auto ? 'Prezzi presi da gold-api.com (con il cambio della BCE di riserva) al massimo ogni 6 ore, quando apri questa pagina. Serve la connessione.' : 'Spente: il valore dell’oro usa la quotazione che inserisci tu con il pulsante “Quotazione” del bene.'}</span>`;
+}
+async function impostaAuto(on) {
+  DB.global.quotazioniAuto = !!on; autoSave();
+  if (on) await aggiornaOra(); else render();
+}
+async function aggiornaOra() {
+  try { const r = await P.aggiornaQuotazioni(true); if (r && r.oro) toast(`Quotazioni aggiornate: oro ${fmt(r.oro)} €/g`, 'success'); }
+  catch (e) { toast('Quotazioni non disponibili ora (sei offline?)', 'error'); }
+  render();
+}
+
+// ── Form bene ──
+function aggiornaPurezze(val) {
+  const m = document.getElementById('bf-metallo').value;
+  const sel = document.getElementById('bf-purezza');
+  sel.innerHTML = PUREZZE[m].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  if (val) sel.value = String(val); else sel.value = m === 'oro' ? '750' : '925';
+  const q = P.quotazione(m, P.oggiIso());
+  document.getElementById('bf-oro-hint').textContent = q ? `Quotazione attuale: ${fmt(q.eurG)} € al grammo di ${m} puro. Il valore si calcola da peso e purezza.`
+    : `Non c’è ancora una quotazione: attiva le quotazioni automatiche o inseriscila con il pulsante “Quotazione” dopo aver salvato. Puoi anche scrivere qui sotto il valore attuale.`;
+}
+function mostraCampi() {
+  const t = document.getElementById('bf-tipo').value;
+  document.querySelectorAll('#bene-backdrop [data-tipo]').forEach(el => { el.hidden = el.dataset.tipo !== t; });
+  document.querySelectorAll('#bene-backdrop [data-modifica]').forEach(el => { el.hidden = !editing; });
+  document.getElementById('bf-nome').placeholder = { immobile: 'es. Casa via Roma', veicolo: 'es. Audi A3', oro: 'es. Fedi e catenine', previdenza: 'es. Fondo pensione, TFR in azienda', valore: 'es. Rolex Submariner', altro: 'es. credito verso Marco' }[t];
+  const prev = t === 'previdenza';
+  document.getElementById('bf-acq-data-lbl').textContent = prev ? 'Data di adesione' : 'Data di acquisto';
+  document.getElementById('bf-acq-prezzo-box').hidden = prev;
+  document.getElementById('bf-debito-box').hidden = prev;
+  document.getElementById('bf-valore-lbl').textContent = prev ? 'Valore attuale della posizione (€)' : 'Valore attuale (€)';
+  document.getElementById('bf-valore').placeholder = editing ? 'lascia vuoto per non cambiarlo' : prev ? 'facoltativo: puoi importare i versamenti dopo' : 'facoltativo';
+  document.getElementById('bf-note').placeholder = prev ? 'es. comparto, linea di investimento' : 'indirizzo, targa, descrizione…';
+  document.getElementById('bf-vend-data-lbl').textContent = prev ? 'Riscattato il' : 'Venduto il';
+  document.getElementById('bf-vend-prezzo-lbl').textContent = prev ? 'Importo riscattato (€)' : 'Prezzo di vendita (€)';
+}
+function calcolaDaMq() {
+  const mq = parseFloat(document.getElementById('bf-mq').value), p = parseFloat(document.getElementById('bf-pmq').value);
+  if (mq > 0 && p > 0) document.getElementById('bf-valore').value = Math.round(mq * p);
+}
+function apriForm(id) {
+  editing = id || null;
+  const b = id ? P.beni().find(x => x.id === id) : null;
+  document.getElementById('bene-title').innerHTML = icona('briefcase', 18) + (b ? ' Modifica bene' : ' Aggiungi bene');
+  const set = (k, v) => { document.getElementById(k).value = v ?? ''; };
+  set('bf-tipo', b ? b.tipo : 'immobile'); set('bf-nome', b && b.nome);
+  set('bf-acq-data', b && b.acquisto && b.acquisto.data); set('bf-acq-prezzo', b && b.acquisto && b.acquisto.prezzo);
+  set('bf-mq', b && b.mq); const uv = b && P.ultimaValutazione(b); set('bf-pmq', uv && uv.prezzoMq); set('bf-riv', b && b.rivalutazione);
+  set('bf-imm', b && b.immatricolazione); set('bf-sp1', b && b.svalPrimo); set('bf-spa', b && b.svalAnnua);
+  set('bf-metallo', (b && b.metallo) || 'oro'); set('bf-grammi', b && b.grammi);
+  aggiornaPurezze(b && b.purezza);
+  set('bf-valore', ''); set('bf-note', b && b.note);
+  set('bf-vend-data', b && b.venduto && b.venduto.data); set('bf-vend-prezzo', b && b.venduto && b.venduto.prezzo);
+  const usati = new Set(P.beni().filter(x => x !== b && x.debitoId).map(x => x.debitoId));
+  document.getElementById('bf-debito').innerHTML = '<option value="">— Nessuno —</option>' + (DB.global.debiti || []).filter(d => !usati.has(d.id))
+    .map(d => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join('');
+  set('bf-debito', b && b.debitoId);
+  mostraCampi();
+  document.getElementById('bene-backdrop').classList.add('open');
+  setTimeout(() => document.getElementById('bf-nome').focus(), 50);
+}
+function chiudiForm() { document.getElementById('bene-backdrop').classList.remove('open'); }
+function salvaBene() {
+  const num = k => { const v = parseFloat(document.getElementById(k).value); return isNaN(v) ? null : v; };
+  const val = k => document.getElementById(k).value;
+  const nome = val('bf-nome').trim(), tipo = val('bf-tipo');
+  if (!nome) { toast('Dai un nome al bene', 'error'); return; }
+  const prev = tipo === 'previdenza';
+  const valore = num('bf-valore'), prezzo = prev ? null : num('bf-acq-prezzo');
+  const b = editing ? P.beni().find(x => x.id === editing) : { id: 'b' + Date.now() + Math.random().toString(36).slice(2, 6), valutazioni: [] };
+  if (!editing && !prev && valore == null && prezzo == null && !(tipo === 'oro' && num('bf-grammi'))) { toast('Indica il prezzo di acquisto o il valore attuale', 'error'); return; }
+  Object.assign(b, { nome, tipo, note: val('bf-note').trim(), debitoId: prev ? null : val('bf-debito') || null,
+    acquisto: (val('bf-acq-data') || prezzo != null) ? { data: val('bf-acq-data') || null, prezzo } : null });
+  ['mq', 'rivalutazione', 'immatricolazione', 'svalPrimo', 'svalAnnua', 'metallo', 'grammi', 'purezza'].forEach(k => delete b[k]);
+  if (tipo === 'immobile') Object.assign(b, { mq: num('bf-mq'), rivalutazione: num('bf-riv') });
+  if (tipo === 'veicolo') Object.assign(b, { immatricolazione: val('bf-imm') || null, svalPrimo: num('bf-sp1') ?? undefined, svalAnnua: num('bf-spa') ?? undefined });
+  if (tipo === 'oro') Object.assign(b, { metallo: val('bf-metallo'), grammi: num('bf-grammi'), purezza: parseInt(val('bf-purezza')) || 999 });
+  if (valore != null) {
+    const oggi = P.oggiIso();
+    b.valutazioni = (b.valutazioni || []).filter(v => v.d !== oggi);
+    b.valutazioni.push({ d: oggi, valore, fonte: 'manuale', prezzoMq: tipo === 'immobile' ? num('bf-pmq') || undefined : undefined});
+  }
+  b.venduto = editing && val('bf-vend-data') ? { data: val('bf-vend-data'), prezzo: num('bf-vend-prezzo') } : null;
+  if (!editing) P.beni().push(b);
+  const nuovoSenzaValore = !editing && prev && valore == null;
+  autoSave(); chiudiForm(); render(); applicaSezioni();
+  toast(editing ? 'Bene aggiornato' : 'Bene aggiunto', 'success');
+  if (nuovoSenzaValore) apriCsv(b.id);
+}
+function eliminaBene(id) {
+  const b = P.beni().find(x => x.id === id);
+  showConfirm('Elimina bene', `Eliminare “${b.nome}” e il suo storico dei valori? Se l’hai venduto, puoi invece segnarlo come venduto con “Modifica”.`, 'Elimina', () => {
+    DB.global.beni = P.beni().filter(x => x.id !== id);
+    autoSave(); render(); toast('Bene eliminato');
+  });
+}
+
+// ── Aggiorna valore / quotazione ──
+function apriVal(id) {
+  valBene = P.beni().find(x => x.id === id);
+  const b = valBene, oro = b.tipo === 'oro' && b.grammi > 0;
+  document.getElementById('val-title').innerHTML = icona('pencil', 18) + ' ' + esc(oro ? 'Quotazione ' + (b.metallo || 'oro') : 'Aggiorna valore — ' + b.nome);
+  document.getElementById('vf-data').value = P.oggiIso();
+  document.getElementById('vf-valore').value = oro ? '' : Math.round(P.valoreBene(b));
+  document.getElementById('vf-valore-lbl').textContent = oro ? `Prezzo al grammo di ${b.metallo || 'oro'} puro (€)` : 'Valore (€)';
+  document.getElementById('vf-pmq-box').hidden = !(b.tipo === 'immobile' && b.mq);
+  document.getElementById('vf-pmq').value = '';
+  document.getElementById('vf-csv-box').hidden = b.tipo !== 'previdenza';
+  document.getElementById('vf-hint').textContent = oro
+    ? (DB.global.quotazioniAuto ? 'Le quotazioni automatiche sono attive: un prezzo inserito a mano vale fino al prossimo aggiornamento.' : 'La quotazione vale per tutti i beni dello stesso metallo. La trovi su qualunque sito di quotazioni dei metalli preziosi.')
+    : b.tipo === 'veicolo' ? 'Da questa data la svalutazione automatica riparte dal valore che inserisci.'
+    : b.tipo === 'immobile' && b.rivalutazione ? 'Da questa data la rivalutazione annua riparte dal valore che inserisci.'
+    : b.tipo === 'previdenza' ? 'Il valore della posizione lo trovi nell’estratto conto o nell’area riservata del fondo. Puoi inserire anche date passate, per lo storico.' : '';
+  const storico = oro ? [] : (b.valutazioni || []).slice().sort((x, y) => y.d.localeCompare(x.d));
+  document.getElementById('vf-storico').innerHTML = storico.length ? '<div style="font-weight:600;color:var(--text2);border:0">Valori inseriti</div>' + storico.map(v =>
+    `<div><span>${formatDateIt(v.d)}${v.prezzoMq ? ' · ' + fmt(v.prezzoMq, 0) + ' €/m²' : ''}${v.fonte === 'csv' ? ' · da CSV' : ''}</span><b>${fmtEur(v.valore)}</b><button class="btn btn-icon btn-small" onclick="eliminaVal(${escA(v.d)})" title="Elimina questo valore">${icona('x', 14)}</button></div>`).join('') : '';
+  document.getElementById('val-backdrop').classList.add('open');
+}
+function valoreDaPmq() {
+  const p = parseFloat(document.getElementById('vf-pmq').value);
+  if (p > 0 && valBene.mq) document.getElementById('vf-valore').value = Math.round(p * valBene.mq);
+}
+function chiudiVal() { document.getElementById('val-backdrop').classList.remove('open'); valBene = null; }
+function salvaVal() {
+  const b = valBene, d = document.getElementById('vf-data').value, v = parseFloat(document.getElementById('vf-valore').value);
+  if (!d || !(v >= 0)) { toast('Indica data e valore', 'error'); return; }
+  if (b.tipo === 'oro' && b.grammi > 0) {
+    P.salvaQuotazione(b.metallo || 'oro', v, 'manuale', d);
+    toast('Quotazione salvata', 'success');
+  } else {
+    b.valutazioni = (b.valutazioni || []).filter(x => x.d !== d);
+    const pmq = parseFloat(document.getElementById('vf-pmq').value);
+    b.valutazioni.push({ d, valore: v, fonte: 'manuale', prezzoMq: pmq > 0 ? pmq : undefined });
+    toast('Valore aggiornato', 'success');
+  }
+  autoSave(); chiudiVal(); render();
+}
+function eliminaVal(d) {
+  valBene.valutazioni = valBene.valutazioni.filter(x => x.d !== d);
+  autoSave(); const id = valBene.id; render(); apriVal(id);
+}
+// ── Import CSV ──
+let csvBene = null, csvDati = null;
+function apriCsv(id) {
+  csvBene = P.beni().find(x => x.id === id); csvDati = null;
+  document.getElementById('csv-title').innerHTML = icona('upload', 18) + ' Importa — ' + esc(csvBene.nome);
+  const nv = (csvBene.versamenti || []).length;
+  document.getElementById('csv-esistenti').innerHTML = nv ? `Già presenti ${nv} versamenti (${fmtEur(P.versatoAl(csvBene))}). <button class="btn btn-secondary btn-small" onclick="cancellaVersamenti()">Cancella versamenti</button>` : '';
+  document.getElementById('csv-file').value = '';
+  document.getElementById('csv-map').hidden = true;
+  document.getElementById('csv-ok').disabled = true;
+  document.getElementById('csv-backdrop').classList.add('open');
+}
+function chiudiCsv() { document.getElementById('csv-backdrop').classList.remove('open'); csvBene = null; csvDati = null; }
+function cancellaVersamenti() {
+  const b = csvBene;
+  showConfirm('Cancella versamenti', `Cancellare i ${b.versamenti.length} versamenti importati di “${b.nome}”? I valori della posizione restano.`, 'Cancella', () => {
+    b.versamenti = []; autoSave(); render(); apriCsv(b.id); toast('Versamenti cancellati');
+  });
+}
+async function csvScelto(f) {
+  if (!f) return;
+  let r;
+  try { r = await P.leggiFile(f.name, await f.arrayBuffer()); } catch (e) { r = { errore: e.message || 'File non leggibile' }; }
+  if (r.errore) { toast(r.errore, 'error'); document.getElementById('csv-map').hidden = true; document.getElementById('csv-ok').disabled = true; return; }
+  csvDati = r;
+  const opz = (vuota) => (vuota ? '<option value="-1">—</option>' : '') + r.colonne.map((c, i) => `<option value="${i}">${esc(c)}</option>`).join('');
+  ['csv-data', 'csv-anno', 'csv-periodo', 'csv-valore', 'csv-quote', 'csv-nav', 'csv-versato'].forEach(id => { document.getElementById(id).innerHTML = opz(true); });
+  const ip = r.ipotesi;
+  document.getElementById('csv-data').value = ip.data;
+  document.getElementById('csv-anno').value = ip.anno;
+  document.getElementById('csv-periodo').value = ip.periodo;
+  document.getElementById('csv-mesi').value = ip.mesi ? '1' : '0';
+  document.getElementById('csv-versato').value = ip.versato;
+  document.getElementById('csv-modo').value = ip.modo;
+  document.getElementById('csv-valore').value = ip.valore;
+  document.getElementById('csv-quote').value = ip.quote;
+  document.getElementById('csv-nav').value = ip.nav;
+  document.getElementById('csv-mov').checked = !!ip.movimenti;
+  document.getElementById('csv-map').hidden = false;
+  anteprimaCsv();
+}
+function mappaCsv() {
+  const n = id => parseInt(document.getElementById(id).value);
+  return { data: n('csv-data'), anno: n('csv-anno'), periodo: n('csv-periodo'), mesi: document.getElementById('csv-mesi').value === '1',
+    modo: document.getElementById('csv-modo').value, valore: n('csv-valore'), quote: n('csv-quote'), nav: n('csv-nav'), versato: n('csv-versato'), movimenti: document.getElementById('csv-mov').checked };
+}
+function anteprimaCsv() {
+  if (!csvDati) return;
+  const m = mappaCsv(), q = m.modo === 'quote', vs = m.modo === 'versamenti', perAnno = m.data < 0 && (m.anno >= 0 || csvDati.ipotesi.data < 0);
+  document.getElementById('csv-valore-box').hidden = q || vs;
+  document.getElementById('csv-versato-box').hidden = !vs;
+  ['csv-quote-box', 'csv-nav-box', 'csv-mov-box'].forEach(id => { document.getElementById(id).hidden = !q; });
+  document.getElementById('csv-data-box').hidden = perAnno;
+  ['csv-anno-box', 'csv-periodo-box'].forEach(id => { document.getElementById(id).hidden = !perAnno; });
+  document.getElementById('csv-mesi-box').hidden = !perAnno || m.periodo < 0;
+  const ok = (m.data >= 0 || m.anno >= 0) && (vs ? m.versato >= 0 : q ? m.quote >= 0 && m.nav >= 0 : m.valore >= 0);
+  const punti = ok ? P.puntiDaCsv(csvDati.righe, m) : [];
+  document.getElementById('csv-ok').disabled = !punti.length;
+  const tot = vs ? punti.reduce((a, p) => a + p.importo, 0) : 0;
+  document.getElementById('csv-info').innerHTML = !ok ? 'Scegli le colonne da usare.' : !punti.length ? 'Con queste colonne non trovo valori: prova a cambiarle.'
+    : vs ? `${csvDati.righe.length} righe lette → <b>${punti.length} versamenti</b> per <b>${fmtEur(tot)}</b>, dal ${formatDateIt(punti[0].d)} al ${formatDateIt(punti[punti.length - 1].d)}${perAnno && m.periodo >= 0 ? ' (data = fine del ' + (m.mesi ? 'mese' : 'trimestre') + ')' : ''}. I versamenti con la stessa data vengono sostituiti, quindi puoi reimportare il file aggiornato.`
+    : `${csvDati.righe.length} righe lette → <b>${punti.length} valori</b> (uno per mese, l’ultimo del mese), dal ${formatDateIt(punti[0].d)} al ${formatDateIt(punti[punti.length - 1].d)}. I mesi già presenti vengono sostituiti.`;
+  const ult = punti.slice(-6).reverse();
+  document.getElementById('csv-anteprima').innerHTML = ult.length ? `<div style="font-weight:600;color:var(--text2);border:0">Ultimi ${vs ? 'versamenti' : 'valori'}</div>` + ult.map(p => `<div><span>${formatDateIt(p.d)}</span><b>${fmtEur(vs ? p.importo : p.valore)}</b></div>`).join('') : '';
+}
+function confermaCsv() {
+  const punti = P.puntiDaCsv(csvDati.righe, mappaCsv());
+  if (!punti.length) return;
+  const r = P.importaPunti(csvBene, punti);
+  autoSave(); chiudiCsv(); render();
+  toast(`Importati ${r.totale} ${r.versamenti ? 'versamenti' : 'valori'}`, 'success');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('csv-backdrop').classList.contains('open')) chiudiCsv();
+  if (document.getElementById('bene-backdrop').classList.contains('open')) chiudiForm();
+  if (document.getElementById('val-backdrop').classList.contains('open')) chiudiVal();
+});
+
+// INIT
+initDB();
+renderNavUser();
+document.querySelector(`[data-page="${PAGE_ID}"]`).classList.add('active');
+updateAnnoUI();
+render();
+if (DB.global.quotazioniAuto) P.aggiornaQuotazioni(false).then(r => { if (r && !r.saltato) render(); }).catch(() => {});
+</script>
+</body>
+</html>

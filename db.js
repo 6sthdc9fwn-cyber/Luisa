@@ -3,7 +3,15 @@ const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno',
               'Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 const MESI_SHORT = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 
-// ── DATABASE DEFAULT ───────────────────────────────────────────────
+// ── ESCAPE HTML ─────────────────────────────────────────────
+// esc(): testo da inserire in HTML o in un attributo tra virgolette.
+// escA(): valore da passare a una funzione dentro un onclick="…": produce un letterale JS tra virgolette, già escapato per l'attributo.
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// colOk(): colore #rrggbb valido, altrimenti il valore di riserva (per <input type=color> e style="…")
+const colOk = (c, def) => /^#[0-9a-f]{6}$/i.test(c) ? c : (def || '#004561');
+const escA = s => esc(JSON.stringify(String(s ?? '')));
+
+// ── DATABASE DEFAULT───────────────────────────────────────────────
 const DEFAULT_DB = {
   global: {
     nome: 'Utente',
@@ -161,10 +169,15 @@ function addNewAnno() {
   if (prevAnno && DB.anni[prevAnno]) {
     const savedAnno = annoAttivo;
     annoAttivo = prevAnno;
+    const r2 = v => Math.round(v * 100) / 100;
     getConti().forEach(c => {
       const sb = calcSaldoConto(c.nome, 12);
-      const val = Math.round((sb.inserito ?? sb.calcolato) * 100) / 100;
-      setSaldoInizialeAnno(c.nome, y, val);
+      if (sb.isMisto) {
+        setSaldoInizialeAnno(c.nome, y, r2(sb.liquidita.inserito ?? sb.liquidita.calcolato));
+        setSaldoInizialeInvestAnno(c.nome, y, r2(sb.investito.inserito ?? sb.investito.calcolato));
+      } else {
+        setSaldoInizialeAnno(c.nome, y, r2(sb.inserito ?? sb.calcolato));
+      }
     });
     annoAttivo = savedAnno;
   }
@@ -291,43 +304,76 @@ function ccPrevMese(mese, nomeConto) {
   return { spese: tx.filter(t=>t.tipo==='SPESE').reduce((s,t)=>s+t.importo,0), debiti: tx.filter(t=>t.tipo==='DEBITI').reduce((s,t)=>s+t.importo,0) };
 }
 
-function calcSaldoConto(nomeConto, mese) {
+// Tipo di conto: 'banca' (liquidità), 'investimenti' (valore investito), 'entrambi' (liquidità + investito)
+function tipoConto(nomeConto) {
   const c = getConti().find(ct => ct.nome === nomeConto);
-  const isMainBank = c?.tipo ? c.tipo !== 'investimenti' : nomeConto === getConti()[0]?.nome;
-  let saldoInizio;
-  if (mese === 1) {
-    saldoInizio = getSaldoIniziale(nomeConto);
-  } else {
-    const prev = calcSaldoConto(nomeConto, mese - 1);
-    // Investment accounts carry forward the real (user-inserted) value when available
-    saldoInizio = (!isMainBank && prev.inserito !== null) ? prev.inserito : prev.calcolato;
-  }
-  const tx = txAnno().filter(t=>t.mese===mese && txConfirmed(t) && t.conto===nomeConto);
-  const allTxMese = txAnno().filter(t=>t.mese===mese && txConfirmed(t));
+  if (c?.tipo) return c.tipo;
+  return nomeConto === getConti()[0]?.nome ? 'banca' : 'investimenti';
+}
+function getSaldoInizialeInvest(nomeConto) {
+  const c = getConti().find(c=>c.nome===nomeConto);
+  return c?.saldoInizialeInvest?.[annoAttivo] ?? 0;
+}
+function setSaldoInizialeInvestAnno(nomeConto, anno, val) {
+  const c = getConti().find(c=>c.nome===nomeConto);
+  if (!c) return;
+  if (!c.saldoInizialeInvest || typeof c.saldoInizialeInvest !== 'object') c.saldoInizialeInvest = {};
+  c.saldoInizialeInvest[anno] = val;
+}
 
-  if (isMainBank) {
-    const entrate   = tx.filter(t=>t.tipo==='REDDITO').reduce((s,t)=>s+t.importo,0);
-    const spese     = tx.filter(t=>t.tipo==='SPESE'&&t.metodo!=='Carta di Credito').reduce((s,t)=>s+t.importo,0);
-    const debiti    = tx.filter(t=>t.tipo==='DEBITI'&&t.metodo!=='Carta di Credito').reduce((s,t)=>s+t.importo,0);
-    const investOut = tx.filter(t=>t.tipo==='INVESTIMENTI'&&!isInvestReturning(t)).reduce((s,t)=>s+t.importo,0);
-    const investIn  = tx.filter(t=>isInvestReturning(t)).reduce((s,t)=>s+t.importo,0);
-    const giroOut   = tx.filter(t=>t.tipo==='GIROCONTO').reduce((s,t)=>s+t.importo,0);
-    const giroIn    = allTxMese.filter(t=>t.tipo==='GIROCONTO'&&t.contoDestinazione===nomeConto).reduce((s,t)=>s+t.importo,0);
-    const cc = ccPrevMese(mese, nomeConto);
-    const calcolato = saldoInizio + entrate - spese - debiti + (investIn-investOut) + (giroIn-giroOut) - cc.spese - cc.debiti;
-    const inserito  = saldiAnno()[nomeConto]?.[mese]?.inserito ?? null;
-    return { saldoInizio, entrate, spese, debiti, investOut, investIn, giroOut, giroIn, cc, calcolato, inserito, isMainBank:true };
-  } else {
-    const matchConto = t => t.contoInvest === nomeConto ||
-      (!t.contoInvest && (t.conto === nomeConto || (t.categoria||'').toLowerCase().includes(nomeConto.toLowerCase())));
-    const flussiOut = allTxMese.filter(t => t.tipo==='INVESTIMENTI' && !isInvestReturning(t) && matchConto(t)).reduce((s,t)=>s+t.importo,0);
-    const flussiIn  = allTxMese.filter(t => t.tipo==='INVESTIMENTI' && isInvestReturning(t) && matchConto(t)).reduce((s,t)=>s+t.importo,0);
-    const giroOut   = allTxMese.filter(t=>t.tipo==='GIROCONTO'&&t.conto===nomeConto).reduce((s,t)=>s+t.importo,0);
-    const giroIn    = allTxMese.filter(t=>t.tipo==='GIROCONTO'&&t.contoDestinazione===nomeConto).reduce((s,t)=>s+t.importo,0);
-    const calcolato = saldoInizio + flussiOut - flussiIn + (giroIn-giroOut);
-    const inserito  = saldiAnno()[nomeConto]?.[mese]?.inserito ?? null;
-    return { saldoInizio, flussiIn, flussiOut, giroOut, giroIn, calcolato, inserito, isMainBank:false };
+// Parte "liquidità": entrate, spese e debiti (escluse carte di credito, addebitate il mese dopo),
+// soldi spostati verso/da investimenti, giroconti.
+function _saldoLiquidita(nomeConto, mese, saldoInizio, allTxMese) {
+  const tx = allTxMese.filter(t => t.conto === nomeConto);
+  const entrate   = tx.filter(t=>t.tipo==='REDDITO').reduce((s,t)=>s+t.importo,0);
+  const spese     = tx.filter(t=>t.tipo==='SPESE'&&t.metodo!=='Carta di Credito').reduce((s,t)=>s+t.importo,0);
+  const debiti    = tx.filter(t=>t.tipo==='DEBITI'&&t.metodo!=='Carta di Credito').reduce((s,t)=>s+t.importo,0);
+  const investOut = tx.filter(t=>t.tipo==='INVESTIMENTI'&&!isInvestReturning(t)).reduce((s,t)=>s+t.importo,0);
+  const investIn  = tx.filter(t=>isInvestReturning(t)).reduce((s,t)=>s+t.importo,0);
+  const giroOut   = tx.filter(t=>t.tipo==='GIROCONTO').reduce((s,t)=>s+t.importo,0);
+  const giroIn    = allTxMese.filter(t=>t.tipo==='GIROCONTO'&&t.contoDestinazione===nomeConto).reduce((s,t)=>s+t.importo,0);
+  const cc = ccPrevMese(mese, nomeConto);
+  const calcolato = saldoInizio + entrate - spese - debiti + (investIn-investOut) + (giroIn-giroOut) - cc.spese - cc.debiti;
+  const inserito  = saldiAnno()[nomeConto]?.[mese]?.inserito ?? null;
+  return { saldoInizio, entrate, spese, debiti, investOut, investIn, giroOut, giroIn, cc, calcolato, inserito };
+}
+
+// Parte "investito": versamenti e prelievi verso questo conto; il valore reale inserito dall'utente
+// diventa la base del mese successivo (così il rendimento si accumula).
+function _saldoInvestito(nomeConto, saldoInizio, allTxMese, conGiroconti, chiaveInserito, mese) {
+  const matchConto = t => t.contoInvest === nomeConto ||
+    (!t.contoInvest && (t.conto === nomeConto || (t.categoria||'').toLowerCase().includes(nomeConto.toLowerCase())));
+  const flussiOut = allTxMese.filter(t => t.tipo==='INVESTIMENTI' && !isInvestReturning(t) && matchConto(t)).reduce((s,t)=>s+t.importo,0);
+  const flussiIn  = allTxMese.filter(t => t.tipo==='INVESTIMENTI' && isInvestReturning(t) && matchConto(t)).reduce((s,t)=>s+t.importo,0);
+  const giroOut   = conGiroconti ? allTxMese.filter(t=>t.tipo==='GIROCONTO'&&t.conto===nomeConto).reduce((s,t)=>s+t.importo,0) : 0;
+  const giroIn    = conGiroconti ? allTxMese.filter(t=>t.tipo==='GIROCONTO'&&t.contoDestinazione===nomeConto).reduce((s,t)=>s+t.importo,0) : 0;
+  const calcolato = saldoInizio + flussiOut - flussiIn + (giroIn-giroOut);
+  const inserito  = saldiAnno()[nomeConto]?.[mese]?.[chiaveInserito] ?? null;
+  return { saldoInizio, flussiIn, flussiOut, giroOut, giroIn, calcolato, inserito };
+}
+
+function calcSaldoConto(nomeConto, mese) {
+  const tipo = tipoConto(nomeConto);
+  const allTxMese = txAnno().filter(t=>t.mese===mese && txConfirmed(t));
+  const prev = mese > 1 ? calcSaldoConto(nomeConto, mese - 1) : null;
+
+  if (tipo === 'entrambi') {
+    // Conto misto (es. broker con liquidità): due parti indipendenti, il valore del conto è la somma.
+    // Un acquisto fatto con la liquidità dello stesso conto sposta soldi tra le parti senza cambiare il totale.
+    const iniLiq = prev ? prev.liquidita.calcolato : getSaldoIniziale(nomeConto);
+    const iniInv = prev ? (prev.investito.inserito ?? prev.investito.calcolato) : getSaldoInizialeInvest(nomeConto);
+    const liquidita = _saldoLiquidita(nomeConto, mese, iniLiq, allTxMese);
+    const investito = _saldoInvestito(nomeConto, iniInv, allTxMese, false, 'inseritoInvest', mese);
+    const valore = (liquidita.inserito ?? liquidita.calcolato) + (investito.inserito ?? investito.calcolato);
+    return { tipo, isMainBank: true, isMisto: true, liquidita, investito,
+      saldoInizio: liquidita.saldoInizio + investito.saldoInizio, calcolato: valore, inserito: null };
   }
+  if (tipo === 'investimenti') {
+    const ini = prev ? (prev.inserito ?? prev.calcolato) : getSaldoIniziale(nomeConto);
+    return Object.assign({ tipo, isMainBank: false }, _saldoInvestito(nomeConto, ini, allTxMese, true, 'inserito', mese));
+  }
+  const ini = prev ? prev.calcolato : getSaldoIniziale(nomeConto);
+  return Object.assign({ tipo, isMainBank: true }, _saldoLiquidita(nomeConto, mese, ini, allTxMese));
 }
 
 // ── TRANSAZIONI (operazioni cross-page) ───────────────────────────
@@ -335,6 +381,7 @@ function deleteTransaction(id) {
   const t = txAnno().find(x=>x.id===id);
   if (!t) return;
   showConfirm('Elimina transazione', `Eliminare "${t.descrizione}" del ${formatDateIt(t.data)}?`, 'Elimina', ()=>{
+    ricordaEsclusione(t);
     annoData().transazioni = annoData().transazioni.filter(x=>x.id!==id);
     autoSave();
     if (typeof renderCurrentPage === 'function') renderCurrentPage();
@@ -364,49 +411,144 @@ function confermaTx(id) {
 }
 
 // ── SPESE PROGRAMMATE (logica condivisa) ──────────────────────────
+// Tutte le scadenze si calcolano dalla data di inizio (la prima scadenza): stesso giorno ogni mese,
+// ogni 3/6 mesi o ogni anno. Se il mese è più corto (es. il 31 a settembre) si usa l'ultimo giorno del mese.
+const PASSO_MESI = { Mensile: 1, Bimensile: 2, Trimestrale: 3, Semestrale: 6, Annuale: 12 };
+const PASSO_GIORNI = { Settimanale: 7, 'Bi-mensile': 14 };
+const isoData = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const dataLocale = iso => { const [y, m, d] = String(iso).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+
 function calcolaScadenzeAnno(p, anno) {
   const date = [];
-  const inizio = new Date(p.dataInizio);
-  const fine   = p.dataFine ? new Date(p.dataFine) : new Date(anno, 11, 31);
+  if (!p.dataInizio) return date;
+  const inizio = dataLocale(p.dataInizio);
+  // generaDal: le scadenze prima di questa data non si creano (es. rate di un debito già pagate)
+  const da     = p.generaDal ? dataLocale(p.generaDal) : inizio;
+  const fine   = p.dataFine ? dataLocale(p.dataFine) : new Date(anno, 11, 31);
   const inizioAnno = new Date(anno, 0, 1);
   const fineAnno   = new Date(anno, 11, 31);
   const aggiungi = d => {
-    if (d >= inizioAnno && d <= fineAnno && d >= inizio && d <= fine)
+    if (d >= inizioAnno && d <= fineAnno && d >= inizio && d >= da && d <= fine)
       date.push(new Date(d));
   };
   const periodicita = p.periodicita;
-  if (periodicita === 'Una volta sola') { aggiungi(new Date(p.dataInizio)); return date; }
-  const stepMesi = { Mensile:1, Bimensile:2, Trimestrale:3, Semestrale:6, Annuale:12 }[periodicita];
-  const stepGiorni = periodicita === 'Settimanale' ? 7 : periodicita === 'Bi-mensile' ? 14 : null;
+  if (periodicita === 'Una volta sola') { aggiungi(inizio); return date; }
+  const stepMesi = PASSO_MESI[periodicita];
+  const stepGiorni = PASSO_GIORNI[periodicita];
   if (stepGiorni) {
     let cur = new Date(inizio);
     while (cur <= fineAnno) { aggiungi(new Date(cur)); cur.setDate(cur.getDate()+stepGiorni); }
   } else if (stepMesi) {
-    const giorno = p.giornoMese || inizio.getDate();
-    let m = inizio.getMonth(), y = inizio.getFullYear();
-    while (new Date(y, m, giorno) <= fineAnno) {
-      aggiungi(new Date(y, m, giorno));
-      m += stepMesi;
-      if (m >= 12) { y += Math.floor(m/12); m = m % 12; }
+    const giorno = inizio.getDate();
+    for (let k = 0; ; k++) {
+      const y = inizio.getFullYear(), m = inizio.getMonth() + k * stepMesi;
+      const ultimo = new Date(y, m + 1, 0).getDate();
+      const d = new Date(y, m, Math.min(giorno, ultimo));
+      if (d > fineAnno) break;
+      aggiungi(d);
     }
   }
   return date;
 }
 
+// Una scadenza è "già presente" se c'è una transazione della regola per quella scadenza: per le regole
+// mensili/trimestrali/annuali basta lo stesso mese (così una data spostata a mano non crea un doppione).
+function chiaveScadenza(p, iso) { return PASSO_MESI[p.periodicita] ? iso.slice(0, 7) : iso; }
+
 function generaTransazioniRegola(p, anno) {
   const scadenze = calcolaScadenzeAnno(p, anno);
-  const txEsistenti = annoData().transazioni;
+  if (!DB.anni[anno]) DB.anni[anno] = { transazioni: [], budget: {}, saldiMensili: {} };
+  const txEsistenti = DB.anni[anno].transazioni;
+  const presenti = new Set(txEsistenti.filter(t => t._regolaId === p.id).map(t => chiaveScadenza(p, t._regolaData || t.data)));
+  (p.esclusi || []).forEach(iso => presenti.add(chiaveScadenza(p, iso)));
   let aggiunte = 0;
   scadenze.forEach(d => {
-    const dataStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    const mese = d.getMonth() + 1;
-    const esisteGia = txEsistenti.some(t => t._regolaId === p.id && t.data === dataStr);
-    if (!esisteGia) {
-      txEsistenti.push({ id:uid(), _regolaId:p.id, data:dataStr, mese, tipo:p.tipo, categoria:p.categoria, descrizione:p.descrizione, importo:p.importo, metodo:p.metodo||'', conto:p.conto, note:'Generata automaticamente', stato:'Programmata' });
-      aggiunte++;
-    }
+    const dataStr = isoData(d);
+    if (presenti.has(chiaveScadenza(p, dataStr))) return;
+    txEsistenti.push({ id:uid(), _regolaId:p.id, _regolaData:dataStr, data:dataStr, mese:d.getMonth()+1, tipo:p.tipo, categoria:p.categoria, descrizione:p.descrizione, importo:p.importo, metodo:p.metodo||'', conto:p.conto, note:'Generata automaticamente', stato:'Programmata' });
+    presenti.add(chiaveScadenza(p, dataStr));
+    aggiunte++;
   });
   return aggiunte;
+}
+
+// Regole con "conferma automatica": le rate arrivate alla scadenza diventano Confermate da sole.
+function confermaAutomatiche() {
+  const auto = new Set((DB.global.programmate || []).filter(p => p.autoConferma).map(p => p.id));
+  if (!auto.size) return 0;
+  const oggi = isoData(new Date());
+  let n = 0;
+  Object.values(DB.anni).forEach(b => (b.transazioni || []).forEach(t => {
+    if (t.stato === 'Programmata' && auto.has(t._regolaId) && t.data <= oggi) { t.stato = 'Confermata'; n++; }
+  }));
+  return n;
+}
+// Transazioni programmate già scadute (da confermare): solo quelle dell'anno in corso, fino a oggi.
+// Quelle rimaste negli anni passati sono vecchie (spesso mai avvenute) e non vanno né segnalate né confermate.
+function rateScadute() {
+  const oggi = isoData(new Date()), inizioAnno = oggi.slice(0, 4) + '-01-01';
+  const out = [];
+  ((DB.anni[+oggi.slice(0, 4)] || {}).transazioni || []).forEach(t => { if (t.stato === 'Programmata' && t.data >= inizioAnno && t.data <= oggi) out.push(t); });
+  return out.sort((a, b) => a.data.localeCompare(b.data));
+}
+
+// Debito residuo complessivo a una data (dai piani della sezione Debiti)
+function residuoDebitiAl(iso) {
+  return (DB.global.debiti || []).reduce((tot, d) => {
+    const piano = d.piano || [];
+    if (!piano.length) return tot;
+    const pagate = piano.filter(x => x.d <= iso);
+    if (pagate.length) return tot + (pagate[pagate.length - 1].s || 0);
+    // prima della prima rata: il debito esiste dal mese precedente (erogazione)
+    const ini = dataLocale(piano[0].d); ini.setMonth(ini.getMonth() - 1);
+    return iso >= isoData(ini) ? tot + (d.importo || (piano[0].s + piano[0].c) || 0) : tot;
+  }, 0);
+}
+
+// Una transazione generata da una regola ed eliminata a mano non deve ricomparire.
+function ricordaEsclusione(t) {
+  if (!t || !t._regolaId) return;
+  const p = (DB.global.programmate || []).find(x => x.id === t._regolaId);
+  if (!p) return;
+  p.esclusi = p.esclusi || [];
+  const iso = t._regolaData || t.data;
+  if (!p.esclusi.includes(iso)) p.esclusi.push(iso);
+}
+
+// Dopo aver modificato una regola: le transazioni ancora "Programmate" e mai toccate a mano si rifanno
+// con i nuovi dati (importo, date, conto…); quelle confermate o modificate restano come sono.
+function rigeneraRegola(p) {
+  Object.keys(DB.anni).forEach(a => {
+    const b = DB.anni[a];
+    b.transazioni = b.transazioni.filter(t => !(t._regolaId === p.id && t.stato === 'Programmata' && !t._modificata));
+  });
+  return generaTransazioniRegola(p, annoAttivo);
+}
+
+// Ripara i doppioni lasciati dalla vecchia versione: modificando una transazione generata si perdeva il
+// collegamento alla regola e alla riapertura la regola la ricreava. Se per la stessa scadenza c'è una
+// transazione con la stessa descrizione, tipo e categoria ma senza collegamento, si tiene quella e si
+// toglie la copia "Programmata" generata dopo.
+function riparaDoppioniRegole() {
+  const regole = DB.global.programmate || [];
+  if (!regole.length) return 0;
+  let tolte = 0;
+  Object.values(DB.anni).forEach(b => {
+    const txs = b.transazioni || [];
+    const via = new Set();
+    regole.forEach(p => {
+      txs.filter(t => t._regolaId === p.id && t.stato === 'Programmata' && !t._modificata).forEach(g => {
+        const k = chiaveScadenza(p, g._regolaData || g.data);
+        const orig = txs.find(t => !t._regolaId && !via.has(t.id) && t.tipo === g.tipo && t.categoria === g.categoria &&
+          t.descrizione === g.descrizione && chiaveScadenza(p, t.data) === k);
+        if (!orig) return;
+        orig._regolaId = p.id; orig._regolaData = g._regolaData || g.data; orig._modificata = true;
+        via.add(g.id); tolte++;
+      });
+    });
+    if (via.size) b.transazioni = txs.filter(t => !via.has(t.id));
+  });
+  return tolte;
 }
 
 // ── STORAGE (localStorage) ────────────────────────────────────────
@@ -414,6 +556,8 @@ const STORAGE_KEY = 'finanze_db';
 
 function autoSave() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(DB)); } catch(e) {}
+  // Versione web: segnala la modifica alla sincronizzazione cifrata (sync.js). In Electron non esiste.
+  if (window.FinanzeSync) window.FinanzeSync.segnaModificato();
 }
 
 function loadFromStorage() {
@@ -422,6 +566,23 @@ function loadFromStorage() {
     if (s) DB = JSON.parse(s);
   } catch(e) {}
   migrateDB();
+}
+
+// Le regole non hanno più il "giorno del mese": la data di inizio diventa la prima scadenza vera
+// (stesse date di prima), così le transazioni già generate restano allineate.
+function migraGiornoMese() {
+  (DB.global && DB.global.programmate || []).forEach(p => {
+    if (!p.giornoMese) { delete p.giornoMese; return; }
+    if (PASSO_MESI[p.periodicita] && p.dataInizio) {
+      const ini = dataLocale(p.dataInizio);
+      let y = ini.getFullYear(), m = ini.getMonth();
+      let d = new Date(y, m, p.giornoMese);
+      if (d.getMonth() !== m) d = new Date(y, m + 1, 0);
+      if (d < ini) { m += PASSO_MESI[p.periodicita]; d = new Date(y, m, Math.min(p.giornoMese, new Date(y, m + 1, 0).getDate())); }
+      p.dataInizio = isoData(d);
+    }
+    delete p.giornoMese;
+  });
 }
 
 function migrateDB() {
@@ -509,7 +670,9 @@ function temaCorrente() {
 
 // Nei temi scuri schiarisce (solo in visualizzazione) i colori scelti in epoca "tema chiaro" che risulterebbero illeggibili.
 function coloreLeggibile(hex) {
-  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex) || document.documentElement.dataset.theme === 'classico') return hex;
+  // Solo colori esadecimali o variabili CSS: qualunque altro valore (finisce in style="…") viene scartato
+  if (typeof hex !== 'string' || !/^(#[0-9a-f]{3,8}|var\(--[\w-]+\))$/i.test(hex)) return '';
+  if (!/^#[0-9a-f]{6}$/i.test(hex) || document.documentElement.dataset.theme === 'classico') return hex;
   const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   const lum = a => { const l = a.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
   if (lum(c) >= 0.25) return hex;
@@ -545,9 +708,78 @@ function applyPersonalizzazioni() {
   if (p.font) { document.body.style.fontFamily = p.font; root.style.setProperty('--font', p.font); }
 }
 
+// ── SCADENZE (promemoria) e prossime date delle regole ───────────
+// Prossima scadenza di una regola programmata a partire da una data (cerca quest'anno e i 2 successivi)
+function prossimaScadenzaRegola(p, daIso) {
+  const y = +daIso.slice(0, 4);
+  for (let a = y; a <= y + 2; a++) {
+    const d = calcolaScadenzeAnno(p, a).map(isoData).find(x => x >= daIso);
+    if (d) return d;
+  }
+  return null;
+}
+function giorniTra(daIso, aIso) { return Math.round((dataLocale(aIso) - dataLocale(daIso)) / 86400000); }
+// Scadenze da ricordare: già scadute o entro i giorni di preavviso di ognuna
+function scadenzeInArrivo() {
+  const oggi = isoData(new Date());
+  return (DB.global.scadenze || []).filter(x => !x.fatto && x.data)
+    .map(x => Object.assign({}, x, { giorni: giorniTra(oggi, x.data) }))
+    .filter(x => x.giorni <= (x.preavviso ?? 15))
+    .sort((a, b) => a.data.localeCompare(b.data));
+}
+
+// ── SEZIONI FACOLTATIVE (Budget, Debiti) ─────────────────────────
+// Compaiono nel menu solo se l'utente le attiva in Personalizzazioni. Finché non ha scelto,
+// sono attive solo se le sta già usando (budget compilato, debiti inseriti).
+const SEZIONI_FACOLTATIVE = {
+  budget: { nome: 'Budget', desc: 'Quanto vuoi spendere ogni mese per categoria' },
+  patrimonio: { nome: 'Patrimonio', desc: 'Tutto quello che possiedi (case, veicoli, oro…) meno i debiti, con il valore nel tempo' },
+  debiti: { nome: 'Debiti', desc: 'Mutui e prestiti con il piano di ammortamento e a che punto sei' },
+  abbonamenti: { nome: 'Abbonamenti', desc: 'Le spese ricorrenti: quanto costano all’anno, i prossimi rinnovi e gli aumenti' },
+  scadenze: { nome: 'Scadenze', desc: 'Bollo, assicurazioni, revisione, tasse, documenti: promemoria in dashboard' }
+};
+function sezioneAttiva(id) {
+  const scelte = DB.global.personalizzazioni && DB.global.personalizzazioni.sezioni;
+  if (scelte && typeof scelte[id] === 'boolean') return scelte[id];
+  if (id === 'budget') return Object.values(DB.anni || {}).some(a => Object.values(a.budget || {}).some(m => Object.values(m || {}).some(v => parseFloat(v) > 0)));
+  if (id === 'debiti') return (DB.global.debiti || []).length > 0;
+  if (id === 'scadenze') return (DB.global.scadenze || []).length > 0;
+  if (id === 'patrimonio') return (DB.global.beni || []).length > 0;
+  return false;
+}
+function impostaSezione(id, attiva) {
+  const p = DB.global.personalizzazioni = DB.global.personalizzazioni || {};
+  p.sezioni = Object.assign({}, p.sezioni, { [id]: !!attiva });
+  autoSave();
+  applicaSezioni();
+}
+function applicaSezioni() {
+  Object.keys(SEZIONI_FACOLTATIVE).forEach(id => {
+    const a = document.querySelector(`#nav [data-page="${id}"]`);
+    if (a) a.style.display = sezioneAttiva(id) ? '' : 'none';
+  });
+  // pagina di una sezione nascosta (aperta da un link o dalla cronologia): avviso con il pulsante per attivarla
+  const pid = typeof PAGE_ID !== 'undefined' ? PAGE_ID : null;
+  const avviso = document.getElementById('avviso-sezione');
+  if (pid && SEZIONI_FACOLTATIVE[pid] && !sezioneAttiva(pid)) {
+    if (avviso) return;
+    const main = document.getElementById('main');
+    if (!main) return;
+    const div = document.createElement('div');
+    div.id = 'avviso-sezione'; div.className = 'card card-pad';
+    div.style.cssText = 'margin-bottom:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap';
+    div.innerHTML = `<span style="flex:1;min-width:220px;color:var(--text2)">La sezione ${esc(SEZIONI_FACOLTATIVE[pid].nome)} è nascosta dal menu. Puoi attivarla qui o in Personalizzazioni.</span>` +
+      `<button class="btn btn-primary btn-small" type="button">Mostra nel menu</button>`;
+    div.querySelector('button').addEventListener('click', () => { impostaSezione(pid, true); toast(SEZIONI_FACOLTATIVE[pid].nome + ' aggiunta al menu', 'success'); });
+    main.insertBefore(div, main.firstChild);
+  } else if (avviso) avviso.remove();
+}
+
 // ── INIT ──────────────────────────────────────────────────────────
 function initDB() {
   loadFromStorage();
+  migraGiornoMese();
+  if (riparaDoppioniRegole()) autoSave();
   const anni = anniDisponibili();
   // Ripristina l'anno e il mese selezionati dall'ultima navigazione
   try {
@@ -564,5 +796,7 @@ function initDB() {
     selectedMese = (now.getFullYear()===annoAttivo) ? Math.min(now.getMonth()+1,12) : 1;
   }
   (DB.global.programmate||[]).forEach(p => generaTransazioniRegola(p, annoAttivo));
+  if (confermaAutomatiche()) autoSave();
   applyPersonalizzazioni();
+  applicaSezioni();
 }

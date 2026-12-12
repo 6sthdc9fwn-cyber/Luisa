@@ -1,9 +1,9 @@
 /* report.js — pagina Report: 5 schede, periodo libero (da data a data) e confronto personalizzabile.
-   Riusa i calcoli di db.js (txConfirmed, txSplits, getGruppoSpesa, isInvestReturning, calcSaldoConto) senza modificarli. */
+   Riusa i calcoli di db.js (txConfirmed, txSplits, getGruppoSpesa, isInvestReturning, calcSaldoConto, tipoConto) senza modificarli.
+   Il filtro conti (S.conti) vale per tutte le schede: vedi contoOk() e contiScelti(). */
 
 // I saldi dei conti (calcSaldoConto) dipendono dall'anno attivo: lo si imposta solo per il tempo del calcolo
 function withAnno(y, fn) { const s = annoAttivo; annoAttivo = y; try { return fn(); } finally { annoAttivo = s; } }
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 
 /* ═════════ PERIODI (da data a data) ═════════ */
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -26,16 +26,17 @@ const PRESETS = {
   tutto: ['Tutto', () => ({a: earliest(), b: refIso()})]
 };
 const UI_KEY = 'finanze_report_ui';   // solo scheda, scorciatoia e modo di confronto: non entra nel DB né nell'export
-let S = {pre: 'anno', P: null, cmp: 'ap', Cc: null, tab: 'panoramica', metric: 'out', all: {SPESE: false, REDDITO: false}, yearRef: null};
+let S = {pre: 'anno', P: null, cmp: 'ap', Cc: null, tab: 'panoramica', metric: 'out', all: {SPESE: false, REDDITO: false}, yearRef: null, conti: []};   // conti: [] = tutti
 function loadUI() {
   try {
     const j = JSON.parse(localStorage.getItem(UI_KEY) || 'null'); if (!j) return;
     if (TABS.some(t => t[0] === j.tab)) S.tab = j.tab;
     if (PRESETS[j.pre]) S.pre = j.pre;                 // "personalizzato" non si ricorda: si riparte da Anno att.
     if (['ap', 'prec', 'custom'].includes(j.cmp)) S.cmp = j.cmp;
+    if (Array.isArray(j.conti)) S.conti = j.conti.filter(n => getConti().some(c => c.nome === n));
   } catch (e) {}
 }
-const save = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({tab: S.tab, pre: S.pre, cmp: S.cmp})); } catch (e) {} };
+const save = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({tab: S.tab, pre: S.pre, cmp: S.cmp, conti: S.conti})); } catch (e) {} };
 const cmpPeriodBase = () => ({a: shiftYear(S.P.a, -1), b: shiftYear(S.P.b, -1)});
 const cmpPeriod = () => {
   if (S.cmp === 'ap') return cmpPeriodBase();
@@ -55,11 +56,14 @@ const lbl = P => {   // etichetta leggibile: mesi interi se possibile, altriment
 };
 
 /* ═════════ AGGREGAZIONI SULLE TRANSAZIONI CONFERMATE (GIROCONTO escluso) ═════════ */
+// Filtro conti: una transazione appartiene a un conto se parte da lì (conto) o, per gli investimenti, se va lì (contoInvest)
+const contoOk = t => !S.conti.length || S.conti.includes(t.conto) || (t.tipo === 'INVESTIMENTI' && S.conti.includes(t.contoInvest));
+const contiScelti = () => S.conti.length ? getConti().filter(c => S.conti.includes(c.nome)) : getConti();
 function txIn(P, tipo) {
   const out = [];
   for (let y = +P.a.slice(0, 4); y <= +P.b.slice(0, 4); y++) {
     const d = DB.anni[y]; if (!d) continue;
-    (d.transazioni || []).forEach(t => { if (txConfirmed(t) && t.data && t.data >= P.a && t.data <= P.b && t.tipo !== 'GIROCONTO' && (!tipo || t.tipo === tipo)) out.push(t); });
+    (d.transazioni || []).forEach(t => { if (txConfirmed(t) && t.data && t.data >= P.a && t.data <= P.b && t.tipo !== 'GIROCONTO' && (!tipo || t.tipo === tipo) && contoOk(t)) out.push(t); });
   }
   return out;
 }
@@ -129,33 +133,30 @@ function vPanoramica() {
   const mx = Math.max(...up.map(x => x.d), ...dn.map(x => -x.d), 1);
   const list = (arr, col, sg) => arr.map(x => `<div class="dvr"><span title="${esc(x.n)}">${esc(x.n)}</span><div class="bar"><i style="width:${Math.abs(x.d) / mx * 100}%;background:${col}"></i></div><b style="color:${col}">${sg}${eur(Math.abs(x.d))}</b></div>`).join('') || '<p class="note">Nessuna variazione</p>';
   const change = ok ? `<div class="dv"><div><div class="ttl" style="color:var(--spese)">Spendi di più in</div>${list(up, 'var(--spese)', '+')}</div><div><div class="ttl" style="color:var(--investimenti)">Spendi di meno in</div>${list(dn, 'var(--investimenti)', '−')}</div></div>` : `<p class="note">${NODATA}.</p>`;
-  return `<div class="box"><div class="kick">${lbl(P)} · confronto con ${lbl(C)}</div><p class="head3">${head}${tail}</p>${same() ? '' : `<div class="warn">I due periodi hanno durata diversa (${days(P)} e ${days(C)} giorni): le variazioni % e la lista "cosa è cambiato" sono riportate alla stessa durata.</div>`}<p class="note sub">${txIn(P).length} transazioni · ${Object.keys(c1).length} categorie di spesa usate nel periodo</p></div>
+  return `<div class="box"><div class="kick">${lbl(P)} · confronto con ${lbl(C)}${S.conti.length ? ' · solo ' + esc(S.conti.join(', ')) : ''}</div><p class="head3">${head}${tail}</p>${same() ? '' : `<div class="warn">I due periodi hanno durata diversa (${days(P)} e ${days(C)} giorni): le variazioni % e la lista "cosa è cambiato" sono riportate alla stessa durata.</div>`}<p class="note sub">${txIn(P).length} transazioni · ${Object.keys(c1).length} categorie di spesa usate nel periodo</p></div>
   <div class="grid5">${kp('Entrate', eur2(A1.in), A1.in, A0.in, 1)}${kp('Uscite (spese + debiti)', eur2(u1), u1, u0, -1)}${kp('Risparmio', (r >= 0 ? '+' : '−') + eur2(Math.abs(r)), r, r0, 1)}${kpRate(rate(A1), rate(A0))}${kp('Investito', eur2(A1.inv), A1.inv, A0.inv, 0)}</div>
   <div class="grid2" style="margin-bottom:16px">
     <div class="box"><h4>Dalle entrate al risparmio</h4>${waterfall(A1)}<p class="note">Investito nel periodo: <b>${eur(A1.inv)}</b> (non incluso nel risparmio, come nel resto dell'app).</p></div>
     <div class="box"><h4>Cosa è cambiato rispetto al confronto</h4>${change}</div>
   </div>${monthlyBox()}${sankey(A1)}`;
 }
+// Grafici disegnati dopo l'inserimento dell'HTML della vista (vedi renderView)
+let DOPO = [];
 function monthlyBox() {
-  const bk = buckets(S.P), W = 900, H = 270, Pd = {l: 8, r: 8, t: 28, b: 30}, up = bk.map(b => b.out + b.debt), mx = Math.max(...bk.map(b => b.in), ...up, 1);
-  const y = v => Pd.t + (1 - v / mx) * (H - Pd.t - Pd.b), gw = (W - Pd.l - Pd.r) / bk.length, bw = Math.min(gw * .32, 34), base = H - Pd.b;
-  let s = `<line x1="${Pd.l}" x2="${W - Pd.r}" y1="${base}" y2="${base}" stroke="var(--border)"/>`;
-  bk.forEach((b, i) => {
-    const cx = Pd.l + i * gw + gw / 2;
-    [[b.in, 'var(--reddito)', cx - bw - 2, 'Entrate'], [up[i], 'var(--spese)', cx + 2, 'Uscite']].forEach(([v, c, x, l]) => {
-      if (v <= 0) return;
-      s += `<rect x="${x}" y="${y(v)}" width="${bw}" height="${base - y(v)}" rx="6" fill="${c}" opacity=".9"><title>${l} ${MESI[b.m - 1]} ${b.y}: ${eur(v)}</title></rect>`;
-      if (bk.length <= 12) s += `<text class="t" x="${x + bw / 2}" y="${y(v) - 6}" text-anchor="middle" font-size="12" font-weight="600">${v >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + 'k' : Math.round(v)}</text>`;
-    });
-    s += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="12.5">${b.lab}</text>`;
-  });
-  if (bk.length >= 3) {   // media mobile a 3 mesi sulle uscite
-    const ma = up.map((v, i) => { const sl = up.slice(Math.max(0, i - 2), i + 1); return sum(sl) / sl.length; });
-    s += `<polyline points="${ma.map((v, i) => `${Pd.l + i * gw + gw / 2},${y(v)}`).join(' ')}" fill="none" stroke="var(--text2)" stroke-width="1.6" stroke-dasharray="5 4" opacity=".85"><title>Media mobile a 3 mesi delle uscite</title></polyline>`;
-  }
+  const bk = buckets(S.P), up = bk.map(b => b.out + b.debt);
+  const serie = [
+    { nome: 'Entrate', valori: bk.map(b => b.in), colore: 'var(--reddito)', tipo: 'barra' },
+    { nome: 'Uscite (spese + debiti)', valori: up, colore: 'var(--spese)', tipo: 'barra' }
+  ];
+  if (bk.length >= 3) serie.push({ nome: 'Media 3 mesi (uscite)', valori: up.map((v, i) => { const sl = up.slice(Math.max(0, i - 2), i + 1); return sum(sl) / sl.length; }), colore: 'var(--text2)', tipo: 'linea', tratteggio: true });
+  DOPO.push(() => Grafici.serie(document.getElementById('gx-mensile'), {
+    etichette: bk.map(b => b.lab), titoli: bk.map(b => MESI[b.m - 1] + ' ' + b.y + (b.partial ? ' (parziale)' : '')),
+    serie, altezza: 280, formato: v => eur(v), formatoAsse: Grafici.asseK,
+    descrizione: 'Andamento mensile di entrate e uscite. Usa le frecce per scorrere i mesi.',
+    extraTooltip: i => ['Risparmio', (bk[i].in - up[i] >= 0 ? '+' : '−') + eur(Math.abs(bk[i].in - up[i]))]
+  }));
   const par = bk.some(b => b.partial) ? 'I mesi con * sono parziali: contano solo i giorni compresi nel periodo.' : '';
-  return `<div class="box"><div class="pills" style="margin-bottom:6px"><h4 style="margin:0">Andamento mensile · ${lbl(S.P)}</h4><div class="lg"><span><i style="background:var(--reddito)"></i>Entrate</span><span><i style="background:var(--spese)"></i>Uscite (spese + debiti)</span>${bk.length >= 3 ? '<span><i style="background:none;border-top:2px dashed var(--text2);height:0;border-radius:0"></i>Media 3 mesi</span>' : ''}</div></div>
-    <div class="sv"><svg class="wide" viewBox="0 0 ${W} ${H}">${s}</svg></div>${par ? `<p class="note">${par}</p>` : ''}</div>`;
+  return `<div class="box"><h4>Andamento mensile · ${lbl(S.P)}</h4><div id="gx-mensile"></div>${par ? `<p class="note">${par}</p>` : ''}</div>`;
 }
 function waterfall(A) {
   const W = 560, H = 300, P = {l: 10, r: 10, t: 34, b: 34}, r = risp(A);
@@ -255,7 +256,7 @@ function area(vals, w, h, col, pad = 4) {
 }
 function vConti() {
   const ms = monthsOf(S.P);
-  const ser = getConti().map((c, i) => ({n: c.nome, col: (c.colore && coloreLeggibile(c.colore)) || `var(--g${i % 7 + 1})`, v: ms.map(m => { const s = withAnno(m.y, () => calcSaldoConto(c.nome, m.m)); return s.inserito ?? s.calcolato; })}));
+  const ser = contiScelti().map((c, i) => ({n: c.nome, col: (c.colore && coloreLeggibile(c.colore)) || `var(--g${i % 7 + 1})`, v: ms.map(m => { const s = withAnno(m.y, () => calcSaldoConto(c.nome, m.m)); return s.inserito ?? s.calcolato; })}));
   if (!ser.length) return '<div class="box"><p class="note">Nessun conto configurato.</p></div>';
   const tot = ms.map((_, k) => sum(ser.map(s => s.v[k]))), last = tot[tot.length - 1], d = last - tot[0];
   return `<div class="box"><div class="grid2" style="grid-template-columns:minmax(0,.7fr) minmax(0,1.6fr);align-items:center">
@@ -270,24 +271,23 @@ const MET = {in: ['Entrate', 1, b => b.in], out: ['Uscite', -1, b => b.out + b.d
 function vConfronto() {
   const P = S.P, C = cmpPeriod(), bp = buckets(P), bc = buckets(C), n = Math.max(bp.length, bc.length), [nm, good, fn] = MET[S.metric];
   const v1 = Array.from({length: n}, (_, i) => bp[i] ? fn(bp[i]) : null), v0 = Array.from({length: n}, (_, i) => bc[i] ? fn(bc[i]) : null);
-  const W = 900, H = 300, Pd = {l: 8, r: 8, t: 26, b: 44}, all = [...v1, ...v0, 0].filter(v => v !== null), mx = Math.max(...all, 1), mn = Math.min(...all, 0), rg = mx - mn || 1;
-  const y = v => Pd.t + (mx - v) / rg * (H - Pd.t - Pd.b), gw = (W - Pd.l - Pd.r) / n, bw = Math.min(gw * .32, 34);
-  let s = `<line x1="${Pd.l}" x2="${W - Pd.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--border)"/>`;
-  for (let i = 0; i < n; i++) {
-    const cx = Pd.l + i * gw + gw / 2;
-    [[v0[i], cx - bw - 2, 'var(--text2)', .45, bc[i]], [v1[i], cx + 2, 'var(--accent)', .95, bp[i]]].forEach(([v, x, c, o, m]) => {
-      if (v === null) return;
-      s += `<rect x="${x}" y="${Math.min(y(v), y(0))}" width="${bw}" height="${Math.max(Math.abs(y(v) - y(0)), 1.5)}" rx="6" fill="${c}" opacity="${o}"><title>${MESI[m.m - 1]} ${m.y}: ${eur(v)}</title></rect>`;
-    });
-    if (v1[i] !== null) s += `<text class="t" x="${cx + 2 + bw / 2}" y="${Math.min(y(v1[i]), y(0)) - 7}" text-anchor="middle" font-size="12" font-weight="700">${Math.round(v1[i])}</text>`;
-    s += `<text class="t" x="${cx}" y="${H - 22}" text-anchor="middle" font-size="12.5">${bp[i] ? bp[i].lab : ''}</text><text x="${cx}" y="${H - 6}" text-anchor="middle" font-size="12">${bc[i] ? 'vs ' + bc[i].lab : ''}</text>`;
-  }
+  DOPO.push(() => Grafici.serie(document.getElementById('gx-confronto'), {
+    etichette: Array.from({length: n}, (_, i) => bp[i] ? bp[i].lab : (bc[i] ? bc[i].lab : '')),
+    titoli: Array.from({length: n}, (_, i) => `${bp[i] ? MESI[bp[i].m - 1] + ' ' + bp[i].y : '—'} vs ${bc[i] ? MESI[bc[i].m - 1] + ' ' + bc[i].y : '—'}`),
+    serie: [
+      { nome: 'Confronto', valori: v0, colore: 'var(--text2)', opacita: .5, tipo: 'barra' },
+      { nome: 'Periodo', valori: v1, colore: 'var(--accent)', tipo: 'barra' }
+    ],
+    altezza: 280, legenda: false, formato: v => (v < 0 ? '−' : '') + eur(Math.abs(v)), formatoAsse: Grafici.asseK,
+    descrizione: nm + ': periodo e confronto mese per mese. Usa le frecce per scorrere.',
+    extraTooltip: i => v0[i] == null || v1[i] == null ? null : ['Differenza', (v1[i] - v0[i] >= 0 ? '+' : '−') + eur(Math.abs(v1[i] - v0[i]))]
+  }));
   const chipC = d => `<span class="chip ${d === 0 ? 'neu' : ((d > 0 ? 1 : -1) * good > 0 ? 'good' : 'bad')}">${d >= 0 ? '+' : '−'}${eur(Math.abs(d)).replace('−', '')}</span>`;
   const rowsT = Array.from({length: n}, (_, i) => `<tr><td>${bp[i] ? MESI[bp[i].m - 1] + ' ' + bp[i].y : '—'} <span style="color:var(--text2)">vs ${bc[i] ? MESI[bc[i].m - 1] + ' ' + bc[i].y : '—'}</span></td><td>${v0[i] === null ? '—' : eur(v0[i])}</td><td>${v1[i] === null ? '—' : eur(v1[i])}</td><td>${v0[i] !== null && v1[i] !== null ? chipC(v1[i] - v0[i]) : '—'}</td></tr>`).join('');
   const T1 = sum(v1.filter(v => v !== null)), T0 = sum(v0.filter(v => v !== null));
   const partial = [...bp, ...bc].some(m => m.partial);
   return `<div class="box"><div class="pills">${Object.entries(MET).map(([k, [nn]]) => `<button class="pill2${k === S.metric ? ' on' : ''}" data-m="${k}">${nn}</button>`).join('')}<div class="lg"><span><i style="background:var(--text2);opacity:.5"></i>Confronto · ${lbl(C)}</span><span><i style="background:var(--accent)"></i>Periodo · ${lbl(P)}</span></div></div>
-    <div class="sv"><svg class="wide" viewBox="0 0 ${W} ${H}">${s}</svg></div>
+    <div id="gx-confronto"></div>
     <p class="note">I mesi dei due periodi sono affiancati in ordine (il primo mese del periodo con il primo mese del confronto, e così via).${partial ? ' I mesi con * sono parziali: contano solo i giorni compresi nel periodo.' : ''}${hasC() ? '' : ' Nel periodo di confronto non ci sono dati.'}</p></div>
   <div class="box"><h4>${nm} mese per mese</h4><div class="hmw"><table class="cmp"><thead><tr><th>Mesi affiancati</th><th>Confronto</th><th>Periodo</th><th>Differenza</th></tr></thead><tbody>${rowsT}<tr class="tot"><td>Totale</td><td>${eur(T0)}</td><td>${eur(T1)}</td><td>${chipC(T1 - T0)}</td></tr></tbody></table></div>${same() ? '' : `<div class="warn">Durata diversa (${days(P)} e ${days(C)} giorni): la differenza sui totali non è a parità di durata.</div>`}</div>`;
 }
@@ -297,7 +297,9 @@ const TABS = [['panoramica', 'Panoramica', 'dashboard', () => vPanoramica()], ['
 function renderView() {
   _hasC = null;
   const v = document.getElementById('view');
+  DOPO = [];
   v.innerHTML = TABS.find(t => t[0] === S.tab)[3]();
+  DOPO.forEach(f => f()); DOPO = [];
   v.querySelectorAll('.pill2').forEach(b => b.onclick = () => { S.metric = b.dataset.m; renderView(); });
   v.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { S.all[b.dataset.all] = !S.all[b.dataset.all]; renderView(); });
 }
@@ -312,6 +314,32 @@ function syncBar() {
   document.getElementById('cmr').textContent = fd(C.a) + ' – ' + fd(C.b) + ' (' + days(C) + ' gg)';
   document.getElementById('ca').value = C.a; document.getElementById('cb').value = C.b;
   document.getElementById('dur').textContent = days(S.P) + ' giorni';
+  const nomi = S.conti;
+  document.getElementById('cdd-lbl').textContent = !nomi.length ? 'Tutti i conti' : nomi.length <= 2 ? nomi.join(', ') : nomi.length + ' conti';
+  document.querySelectorAll('#cdd-pop input[data-c]').forEach(i => { i.checked = !nomi.length || nomi.includes(i.dataset.c); });
+  const tutti = document.getElementById('cdd-tutti'); if (tutti) tutti.checked = !nomi.length;
+}
+function buildContiFiltro() {
+  const pop = document.getElementById('cdd-pop'), dd = document.getElementById('cdd');
+  pop.textContent = '';
+  const riga = (id, testo, colore) => {
+    const l = document.createElement('label'); const i = document.createElement('input'); i.type = 'checkbox';
+    if (id) i.dataset.c = id; else i.id = 'cdd-tutti';
+    l.appendChild(i);
+    if (colore) { const b = document.createElement('i'); b.style.background = colore; l.appendChild(b); }
+    l.appendChild(document.createTextNode(testo)); pop.appendChild(l); return i;
+  };
+  riga(null, 'Tutti i conti').onchange = () => { S.conti = []; save(); syncBar(); renderView(); };
+  getConti().forEach((c, k) => {
+    const tipo = tipoConto(c.nome), etTipo = tipo === 'entrambi' ? ' · misto' : tipo === 'investimenti' ? ' · invest.' : '';
+    riga(c.nome, `${c.icona || ''} ${c.nome}${etTipo}`, (c.colore && coloreLeggibile(c.colore)) || `var(--g${k % 7 + 1})`).onchange = e => {
+      let sel = S.conti.length ? [...S.conti] : getConti().map(x => x.nome);
+      sel = e.target.checked ? [...new Set([...sel, c.nome])] : sel.filter(n => n !== c.nome);
+      if (!sel.length) { e.target.checked = true; return; }   // almeno un conto
+      S.conti = sel.length === getConti().length ? [] : sel; save(); syncBar(); renderView();
+    };
+  });
+  document.addEventListener('pointerdown', e => { if (dd.open && !dd.contains(e.target)) dd.open = false; });
 }
 function setTab(k, focus) { S.tab = k; save(); syncBar(); renderView(); window.scrollTo(0, 0); if (focus) document.getElementById('tab-' + k).focus(); }
 function build() {
@@ -327,7 +355,9 @@ function build() {
   document.getElementById('prow').innerHTML = `<span class="pl">Periodo</span>${Object.entries(PRESETS).map(([k, [n]]) => `<button class="pre" data-p="${k}">${n}</button>`).join('')}
     <input type="date" id="pa" title="Dal"><span>→</span><input type="date" id="pb" title="Al"><span id="dur"></span><span class="sep"></span>
     <span class="pl">Confronta con</span><select id="cm" title="Periodo di confronto"><option value="ap">Stesso periodo dell'anno scorso</option><option value="prec">Periodo precedente (stessa durata)</option><option value="custom">Personalizzato…</option></select>
-    <span class="cmr" id="cmr"></span><span id="cmi" style="display:none"><input type="date" id="ca" title="Dal"> → <input type="date" id="cb" title="Al"></span>`;
+    <span class="cmr" id="cmr"></span><span id="cmi" style="display:none"><input type="date" id="ca" title="Dal"> → <input type="date" id="cb" title="Al"></span>
+    <span class="sep"></span><span class="pl">Conti</span><details class="cdd" id="cdd"><summary id="cdd-lbl">Tutti i conti</summary><div class="cdd-pop" id="cdd-pop"></div></details>`;
+  buildContiFiltro();
   document.querySelectorAll('.pre').forEach(b => b.onclick = () => { S.pre = b.dataset.p; S.P = PRESETS[b.dataset.p][1](); save(); syncBar(); renderView(); });
   const onP = () => { let a = document.getElementById('pa').value, b = document.getElementById('pb').value; if (!a || !b) return; if (a > b) [a, b] = [b, a]; S.P = {a, b}; S.pre = 'custom'; save(); syncBar(); renderView(); };
   document.getElementById('pa').onchange = onP; document.getElementById('pb').onchange = onP;

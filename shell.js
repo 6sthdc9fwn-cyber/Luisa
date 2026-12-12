@@ -6,10 +6,14 @@
     { page: 'dashboard',         label: 'Dashboard',          ic: 'dashboard' },
     { page: 'transazioni',       label: 'Transazioni',        ic: 'transazioni' },
     { page: 'report',            label: 'Report',             ic: 'report' },
+    { page: 'patrimonio',        label: 'Patrimonio',         ic: 'briefcase' },
     { sez: 'Mensile' },
     { page: 'mensile',           label: 'Mese Corrente',      ic: 'mensile' },
     { sez: 'Gestione' },
     { page: 'budget',            label: 'Budget',             ic: 'budget' },
+    { page: 'debiti',            label: 'Debiti',             ic: 'landmark' },
+    { page: 'abbonamenti',       label: 'Abbonamenti',        ic: 'repeat' },
+    { page: 'scadenze',          label: 'Scadenze',           ic: 'bell' },
     { page: 'programmate',       label: 'Spese Programmate',  ic: 'programmate' },
     { page: 'categorie',         label: 'Categorie',          ic: 'categorie' },
     { page: 'impostazioni',      label: 'Impostazioni',       ic: 'impostazioni' },
@@ -66,7 +70,7 @@ function renderSelettoreStile(containerId, conNota) {
       '<div class="nm"><span>' + s.nome + '</span>' + (on ? '<span class="stile-ck">' + icona('check', 18) + '</span>' : '') + '</div>' +
       '<div class="ds">' + s.desc + '</div></button>';
   }).join('') + '</div>' +
-  (conNota && attivo !== 'classico' ? '<p class="stile-nota">Font e colori base si personalizzano solo con lo stile Classico. Gruppi Spese e Grafico Mensile valgono per tutti gli stili.</p>' : '');
+  (conNota && attivo !== 'classico' ? '<p class="stile-nota">Font e colori base si personalizzano solo con lo stile Classico. Gruppi Spese e Sezioni del menu valgono per tutti gli stili.</p>' : '');
 }
 
 function scegliStile(nome) {

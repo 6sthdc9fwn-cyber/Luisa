@@ -6,8 +6,35 @@
 <title>Dashboard — Finanze Personali</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
 <script src="tema.js"></script>
 <script src="icone.js"></script>
+<link rel="stylesheet" href="mobile.css">
+<style>
+.dash-opz{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 12px;margin:-4px 0 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;color:var(--text2)}
+.dash-opz label{display:inline-flex;align-items:center;gap:6px}
+.dash-opz input[type=color]{width:32px;height:26px;border:1px solid var(--border);border-radius:6px;padding:1px;background:none;cursor:pointer}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;padding:5px 12px;font:inherit;font-size:13px;color:var(--text2);cursor:pointer}
+.seg button.on{background:var(--reddito);color:#fff}
+.avviso{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;margin-bottom:12px}
+.avviso .ic-wrap{color:var(--oro,#d39b1d);display:flex}
+.avviso .txt{flex:1;min-width:220px;color:var(--text2);font-size:14px}
+.avviso .txt b{color:var(--text)}
+.avviso .acts{display:flex;gap:8px;flex-wrap:wrap}
+</style>
 </head>
 <body>
 
@@ -18,6 +45,7 @@
     <h2 id="dash-title">Dashboard</h2>
     <p>Panoramica finanziaria annuale</p>
   </div>
+  <div id="dash-avvisi"></div>
   <div class="kpi-grid" id="kpi-grid"></div>
   <div class="chart-row">
     <div class="chart-box">
@@ -30,7 +58,17 @@
             <option value="categoria">Per categoria...</option>
           </select>
           <select id="dash-filtro-valore" title="Valore filtro" onchange="onChartFilterChange()" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;outline:none;font-family:inherit;color:var(--text2);display:none"></select>
+          <button type="button" class="btn btn-icon btn-small" id="dash-opz-btn" onclick="toggleOpzioniGrafico()" title="Tipo di grafico e colori" aria-expanded="false" style="min-height:30px;min-width:30px;padding:4px"><span data-ic="impostazioni" data-s="16"></span></button>
         </div>
+      </div>
+      <div id="dash-opz" class="dash-opz" style="display:none">
+        <div class="seg" role="group" aria-label="Tipo di grafico">
+          <button type="button" data-tipo="barre" onclick="setTipoGrafico('barre')">Barre</button>
+          <button type="button" data-tipo="linee" onclick="setTipoGrafico('linee')">Linee</button>
+        </div>
+        <label><span id="dash-col1-lbl">Entrate</span> <input type="color" id="dash-col1" onchange="setColoreGrafico('colore1', this.value)"></label>
+        <label><span id="dash-col2-lbl">Spese</span> <input type="color" id="dash-col2" onchange="setColoreGrafico('colore2', this.value)"></label>
+        <button type="button" class="btn btn-secondary btn-small" onclick="setColoreGrafico('colore1','');setColoreGrafico('colore2','')">Colori automatici</button>
       </div>
       <div id="chart-monthly"></div>
       <div style="display:flex;gap:4px;justify-content:space-between;margin-top:2px" id="chart-labels"></div>
@@ -49,6 +87,11 @@
       <h4><span data-ic="briefcase" data-s="18"></span> Patrimonio attuale</h4>
       <div id="patrimonio-box"></div>
     </div>
+  </div>
+  <div class="chart-box">
+    <h4><span data-ic="report" data-s="18"></span> Patrimonio netto nel tempo</h4>
+    <div id="chart-patrimonio"></div>
+    <p id="patrimonio-nota" style="font-size:13px;color:var(--text2);margin-top:8px"></p>
   </div>
   <div class="card card-pad" style="margin-top:16px">
     <h4 style="font-size:14px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:16px"><span data-ic="calendarDays" data-s="18"></span> Saldi mensili</h4>
@@ -69,6 +112,8 @@
 <div id="toast-container"></div>
 
 <script src="db.js"></script>
+<script src="grafici.js"></script>
+<script src="patrimonio.js"></script>
 <script>
 const PAGE_ID = 'dashboard';
 
@@ -79,12 +124,12 @@ function getChartMonthData(m) {
   const mt = monthlyTotals(m);
   if (g.filtroTipo === 'gruppo') {
     const grp = g.filtroValore;
-    const val = txAnno().filter(t=>t.mese===m&&txConfirmed(t)&&t.tipo==='SPESE'&&getGruppoSpesa(t.categoria)===grp).reduce((s,t)=>s+t.importo,0);
+    const val = txAnno().filter(t=>t.mese===m&&txConfirmed(t)&&t.tipo==='SPESE').reduce((s,t)=>s+txSplits(t).filter(x=>getGruppoSpesa(x.categoria)===grp).reduce((a,x)=>a+x.importo,0),0);
     return {v1:null, v2:val, lbl2:`${grp} — ${MESI[m-1]}: ${fmtEur(val)}`};
   }
   if (g.filtroTipo === 'categoria') {
     const cat = g.filtroValore;
-    const val = txAnno().filter(t=>t.mese===m&&txConfirmed(t)&&t.categoria===cat).reduce((s,t)=>s+t.importo,0);
+    const val = txAnno().filter(t=>t.mese===m&&txConfirmed(t)).reduce((s,t)=>s+txSplits(t).filter(x=>x.categoria===cat).reduce((a,x)=>a+x.importo,0),0);
     return {v1:null, v2:val, lbl2:`${cat} — ${MESI[m-1]}: ${fmtEur(val)}`};
   }
   return {v1:mt.reddito, v2:mt.spese+mt.debiti, lbl1:`Entrate ${MESI[m-1]}: ${fmtEur(mt.reddito)}`, lbl2:`Uscite ${MESI[m-1]}: ${fmtEur(mt.spese+mt.debiti)}`};
@@ -98,100 +143,179 @@ function fmtK(v) {
 
 function renderMonthlyChart() {
   const g = DB.global.personalizzazioni?.grafico || {};
-  const monthlyTipo = g.tipo || 'barre';
+  const comeBarre = (g.tipo || 'barre') !== 'linee';
   const col1 = coloreLeggibile(g.colore1) || 'var(--reddito)';
   const col2 = coloreLeggibile(g.colore2) || (g.filtroTipo==='gruppo' ? getGruppoColore(g.filtroValore) : g.filtroTipo==='categoria' ? 'var(--debiti)' : 'var(--spese)');
   const data = Array.from({length:12}, (_,i) => getChartMonthData(i+1));
   const hasDual = data[0].v1 !== null;
-  const d1 = hasDual ? data.map(d=>d.v1||0) : null;
-  const d2 = data.map(d=>d.v2||0);
-  const n = 12;
-  const maxVal = Math.max(...(d1||[]), ...d2, 1);
-  const H = 160, W = 600, showLabels = true;
-  const PAD = {l:8, r:8, t: Math.max(18, Math.round(H*.14)), b:22};
-  const plotH = H - PAD.t - PAD.b, plotW = W - PAD.l - PAD.r;
-
-  let leg = `<div style="display:flex;gap:12px;margin-bottom:4px;font-size:11px;color:var(--text2)">`;
-  if (hasDual) {
-    leg += `<span style="display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:8px;height:8px;background:${col1};border-radius:2px"></span>Entrate</span>`;
-    leg += `<span style="display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:8px;height:8px;background:${col2};border-radius:2px"></span>Spese</span>`;
-  } else {
-    leg += `<span style="display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:8px;height:8px;background:${col2};border-radius:2px"></span>${g.filtroValore||'Importo'}</span>`;
-  }
-
-  let svgContent = '';
-  if (monthlyTipo === 'linee') {
-    const px = i => PAD.l + (n>1 ? (i/(n-1)) : 0.5)*plotW;
-    const py = v => PAD.t + plotH - (v/maxVal)*plotH;
-    const series = hasDual
-      ? [[d1, col1, 'Entrate', data.map(d=>d.lbl1)], [d2, col2, 'Spese', data.map(d=>d.lbl2)]]
-      : [[d2, col2, g.filtroValore||'Importo', data.map(d=>d.lbl2)]];
-    series.forEach(([vals, col, lbl, lbls]) => {
-      const pts = vals.map((v,i)=>`${px(i)},${py(v)}`).join(' ');
-      svgContent += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" opacity=".9"/>`;
-      const area = `M ${px(0)},${PAD.t+plotH} ${vals.map((v,i)=>`L ${px(i)},${py(v)}`).join(' ')} L ${px(n-1)},${PAD.t+plotH} Z`;
-      svgContent += `<path d="${area}" fill="${col}" opacity=".07"/>`;
-      vals.forEach((v,i) => {
-        svgContent += `<circle cx="${px(i)}" cy="${py(v)}" r="3.5" fill="${col}"><title>${lbls[i]}</title></circle>`;
-        if (showLabels && v > 0) svgContent += `<text x="${px(i)}" y="${py(v)-5}" text-anchor="middle" font-size="9" fill="${col}" font-family="DM Sans,sans-serif">${fmtK(v)}</text>`;
-      });
-    });
-    MESI_SHORT.forEach((m,i) => { svgContent += `<text x="${px(i)}" y="${H-3}" text-anchor="middle" font-size="9" fill="var(--axis)" font-family="DM Sans,sans-serif">${m}</text>`; });
-  } else {
-    const gW = plotW/n, bW = Math.max(gW*.37, 3);
-    data.forEach((d,i) => {
-      const xB = PAD.l + i*gW + gW*.07;
-      if (hasDual) {
-        [[d.v1||0, col1, d.lbl1], [d.v2||0, col2, d.lbl2]].forEach(([v, col, lbl], j) => {
-          if (v <= 0) return;
-          const bH = (v/maxVal)*plotH, y = PAD.t+plotH-bH, x = xB+j*(bW+2);
-          svgContent += `<rect x="${x}" y="${y}" width="${bW}" height="${bH}" fill="${col}" rx="2" opacity=".85"><title>${lbl}</title></rect>`;
-          if (showLabels && bH > 14) svgContent += `<text x="${x+bW/2}" y="${y-3}" text-anchor="middle" font-size="9" fill="${col}" font-family="DM Sans,sans-serif">${fmtK(v)}</text>`;
-        });
-      } else {
-        const v = d.v2||0;
-        if (v > 0) {
-          const bH = (v/maxVal)*plotH, y = PAD.t+plotH-bH;
-          svgContent += `<rect x="${xB}" y="${y}" width="${gW*.86}" height="${bH}" fill="${col2}" rx="2" opacity=".85"><title>${d.lbl2}</title></rect>`;
-          if (showLabels && bH > 14) svgContent += `<text x="${xB+gW*.43}" y="${y-3}" text-anchor="middle" font-size="9" fill="${col2}" font-family="DM Sans,sans-serif">${fmtK(v)}</text>`;
-        }
-      }
-      svgContent += `<text x="${PAD.l+i*gW+gW/2}" y="${H-3}" text-anchor="middle" font-size="9" fill="var(--axis)" font-family="DM Sans,sans-serif">${MESI_SHORT[i]}</text>`;
-    });
-  }
-
-  // Moving average on d2
-  const ma = d2.map((v,i) => { const sl=d2.slice(Math.max(0,i-2),i+1); return sl.reduce((a,b)=>a+b,0)/sl.length; });
-  const pxM = monthlyTipo==='linee'
-    ? (i => PAD.l + (n>1 ? (i/(n-1)) : 0.5)*plotW)
-    : (i => PAD.l + i*(plotW/n) + (plotW/n)/2);
-  const pyM = v => PAD.t + plotH - (v/maxVal)*plotH;
-  const maLine = ma.map((v,i)=>`${pxM(i)},${pyM(v)}`).join(' ');
-  svgContent += `<polyline points="${maLine}" fill="none" stroke="var(--axis)" stroke-width="1.5" stroke-dasharray="5,3" opacity=".7"><title>Media mobile 3 mesi</title></polyline>`;
-  leg += `<span style="display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:14px;height:2px;background:var(--axis);border-top:2px dashed var(--axis)"></span>Media 3m</span>`;
-  leg += '</div>';
+  // Anno in corso: i mesi futuri non sono "zero", sono ancora da vivere
+  const oggi = new Date();
+  const ultimoMese = annoAttivo === oggi.getFullYear() ? oggi.getMonth() + 1 : 12;
+  const taglia = arr => arr.map((v, i) => i < ultimoMese ? (v || 0) : null);
+  const d1 = hasDual ? taglia(data.map(d => d.v1)) : null;
+  const d2 = taglia(data.map(d => d.v2));
+  const ma = d2.map((v, i) => { if (v == null) return null; const sl = d2.slice(Math.max(0, i - 2), i + 1); return sl.reduce((a, b) => a + b, 0) / sl.length; });
+  const nome2 = hasDual ? 'Spese' : (g.filtroValore || 'Importo');
+  const tipo = comeBarre ? 'barra' : 'linea';
+  const serie = [];
+  if (hasDual) serie.push({ nome: 'Entrate', valori: d1, colore: col1, tipo, area: !comeBarre });
+  serie.push({ nome: nome2, valori: d2, colore: col2, tipo, area: !comeBarre && !hasDual });
+  serie.push({ nome: 'Media 3 mesi' + (hasDual ? ' (spese)' : ''), valori: ma, colore: 'var(--text2)', tipo: 'linea', tratteggio: true });
 
   document.getElementById('chart-labels').innerHTML = '';
-  document.getElementById('chart-monthly').innerHTML = leg + `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:${H}px;display:block">${svgContent}</svg>`;
+  Grafici.serie(document.getElementById('chart-monthly'), {
+    etichette: MESI_SHORT,
+    titoli: MESI.map(m => m + ' ' + annoAttivo),
+    serie,
+    altezza: 220,
+    formato: v => fmtEur(v),
+    formatoAsse: Grafici.asseK,
+    descrizione: 'Andamento mensile ' + annoAttivo + '. Usa le frecce per scorrere i mesi.',
+    extraTooltip: hasDual ? (i => d1[i] == null ? null : ['Differenza', (d1[i] - d2[i] >= 0 ? '+' : '−') + fmtEur(d1[i] - d2[i])]) : null
+  });
+}
+
+// ── Opzioni del grafico (tipo e colori), salvate come prima in personalizzazioni.grafico ──
+function toggleOpzioniGrafico() {
+  const el = document.getElementById('dash-opz'), btn = document.getElementById('dash-opz-btn');
+  const apri = el.style.display === 'none';
+  el.style.display = apri ? '' : 'none';
+  btn.setAttribute('aria-expanded', apri);
+  if (apri) aggiornaOpzioniGrafico();
+}
+function aggiornaOpzioniGrafico() {
+  const g = DB.global.personalizzazioni.grafico || {};
+  document.querySelectorAll('#dash-opz .seg button').forEach(b => b.classList.toggle('on', b.dataset.tipo === (g.tipo || 'barre')));
+  const css = getComputedStyle(document.documentElement);
+  const hex = (v, def) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : (/^#[0-9a-f]{6}$/i.test(css.getPropertyValue(def).trim()) ? css.getPropertyValue(def).trim() : '#888888');
+  document.getElementById('dash-col1').value = hex(g.colore1, '--reddito');
+  document.getElementById('dash-col2').value = hex(g.colore2, '--spese');
+  const dual = (g.filtroTipo || 'totale') === 'totale';
+  document.getElementById('dash-col1').parentElement.style.display = dual ? '' : 'none';
+  document.getElementById('dash-col2-lbl').textContent = dual ? 'Spese' : 'Colore';
+}
+function setTipoGrafico(t) {
+  DB.global.personalizzazioni.grafico = Object.assign({}, DB.global.personalizzazioni.grafico, { tipo: t });
+  autoSave(); aggiornaOpzioniGrafico(); renderMonthlyChart();
+}
+function setColoreGrafico(k, v) {
+  DB.global.personalizzazioni.grafico = Object.assign({}, DB.global.personalizzazioni.grafico, { [k]: v });
+  autoSave(); aggiornaOpzioniGrafico(); renderMonthlyChart();
+}
+
+// ── Avvisi in cima: rate programmate scadute, scadenze in arrivo ──
+function renderAvvisi() {
+  const box = document.getElementById('dash-avvisi');
+  let html = '';
+  const scadute = rateScadute();
+  if (scadute.length) {
+    const tot = scadute.reduce((a, t) => a + t.importo, 0);
+    html += `<div class="card avviso"><span class="ic-wrap">${icona('hourglass', 22)}</span>
+      <div class="txt"><b>${scadute.length} ${scadute.length === 1 ? 'spesa programmata scaduta' : 'spese programmate scadute'}</b> da confermare (${fmtEur(tot)}), la più vecchia del ${formatDateIt(scadute[0].data)}.</div>
+      <div class="acts"><a class="btn btn-secondary btn-small" href="transazioni.html?stato=Programmata&scadute=1">Vedi</a><button class="btn btn-primary btn-small" onclick="confermaScadute()">${icona('check', 16)} Conferma tutte</button></div></div>`;
+  }
+  if (window.Patrimonio && sezioneAttiva('patrimonio')) {
+    const vecchi = Patrimonio.daAggiornare();
+    if (vecchi.length) html += `<div class="card avviso"><span class="ic-wrap">${icona('briefcase', 22)}</span>
+      <div class="txt">Aggiorna il valore di <b>${vecchi.map(b => esc(b.nome)).join(', ')}</b>: l’ultimo è di più di un anno fa.</div>
+      <div class="acts"><a class="btn btn-secondary btn-small" href="patrimonio.html">Apri Patrimonio</a></div></div>`;
+  }
+  if (typeof scadenzeInArrivo === 'function' && sezioneAttiva('scadenze')) {
+    const prossime = scadenzeInArrivo();
+    if (prossime.length) html += `<div class="card avviso"><span class="ic-wrap">${icona('calendarDays', 22)}</span>
+      <div class="txt">${prossime.slice(0, 3).map(x => `<b>${esc(x.titolo)}</b> ${x.giorni < 0 ? `scaduta da ${-x.giorni} gg` : x.giorni === 0 ? 'scade oggi' : `tra ${x.giorni} gg`} (${formatDateIt(x.data)})`).join(' · ')}${prossime.length > 3 ? ` e altre ${prossime.length - 3}` : ''}</div>
+      <div class="acts"><a class="btn btn-secondary btn-small" href="scadenze.html">Apri scadenze</a></div></div>`;
+  }
+  box.innerHTML = html;
+}
+function confermaScadute() {
+  const sc = rateScadute();
+  showConfirm('Conferma spese programmate', `Confermare ${sc.length} spese programmate già scadute (${fmtEur(sc.reduce((a, t) => a + t.importo, 0))})? Potrai sempre modificarle in Transazioni.`, 'Conferma tutte', () => {
+    sc.forEach(t => { t.stato = 'Confermata'; });
+    autoSave(); renderDashboard();
+    toast(sc.length + ' spese confermate', 'success');
+  });
+}
+
+// ── Patrimonio netto mese per mese (conti − debiti residui), su tutti gli anni ──
+function datiPatrimonio() {
+  const oggi = new Date(), punti = [];
+  const salvato = annoAttivo;
+  try {
+    anniDisponibili().forEach(y => {
+      if (y > oggi.getFullYear()) return;
+      annoAttivo = y;
+      const fino = y === oggi.getFullYear() ? oggi.getMonth() + 1 : 12;
+      for (let m = 1; m <= fino; m++) {
+        const att = getConti().reduce((a, c) => { const sb = calcSaldoConto(c.nome, m); return a + (sb.inserito ?? sb.calcolato ?? 0); }, 0);
+        const fineMese = isoData(new Date(y, m, 0));
+        const deb = residuoDebitiAl(fineMese < isoData(oggi) ? fineMese : isoData(oggi));
+        punti.push({ y, m, att, deb, netto: att - deb });
+      }
+    });
+  } finally { annoAttivo = salvato; }
+  return punti;
+}
+function renderPatrimonio() {
+  const box = document.getElementById('chart-patrimonio');
+  // con la sezione Patrimonio attiva il grafico completo sta lì: qui solo il riepilogo
+  if (sezioneAttiva('patrimonio')) {
+    const ora = Patrimonio.attuale();
+    box.innerHTML = `<div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+      <div><div style="font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.06em">Patrimonio netto</div><div style="font-family:'DM Serif Display',serif;font-size:30px;color:var(--text)">${(ora.netto < 0 ? '−' : '') + fmtEur(ora.netto)}</div></div>
+      <div style="color:var(--text2);font-size:14px;line-height:1.7">Attività <b style="color:var(--text)">${fmtEur(ora.attivita)}</b><br>Debiti <b style="color:var(--text)">${fmtEur(ora.debiti)}</b></div>
+      <a class="btn btn-secondary btn-small" href="patrimonio.html" style="margin-left:auto">Apri Patrimonio</a></div>`;
+    document.getElementById('patrimonio-nota').textContent = '';
+    return;
+  }
+  const punti = datiPatrimonio();
+  const nota = document.getElementById('patrimonio-nota');
+  if (punti.length < 2) { box.innerHTML = '<p style="color:var(--text2)">Servono almeno due mesi di dati.</p>'; nota.textContent = ''; return; }
+  const conDebiti = punti.some(x => x.deb > 0);
+  const r2 = v => Math.round(v * 100) / 100;
+  const serie = conDebiti ? [
+    { nome: 'Patrimonio netto', valori: punti.map(x => r2(x.netto)), colore: 'var(--investimenti)', area: true },
+    { nome: 'Conti e investimenti', valori: punti.map(x => r2(x.att)), colore: 'var(--reddito)', tratteggio: true },
+    { nome: 'Debiti residui', valori: punti.map(x => r2(x.deb)), colore: 'var(--debiti)', tratteggio: true }
+  ] : [{ nome: 'Patrimonio', valori: punti.map(x => r2(x.att)), colore: 'var(--investimenti)', area: true }];
+  Grafici.serie(box, {
+    etichette: punti.map(x => MESI_SHORT[x.m - 1] + ' ' + String(x.y).slice(2)),
+    titoli: punti.map(x => MESI[x.m - 1] + ' ' + x.y),
+    serie, altezza: 240, formato: v => fmtEur(v) .replace(/^/, v < 0 ? '−' : ''), formatoAsse: Grafici.asseK,
+    descrizione: 'Patrimonio netto mese per mese. Usa le frecce per scorrere.'
+  });
+  const primo = punti[0], ultimo = punti[punti.length - 1], diff = ultimo.netto - primo.netto;
+  nota.textContent = `Da ${MESI[primo.m - 1].toLowerCase()} ${primo.y}: ${diff >= 0 ? '+' : '−'}${fmtEur(diff)}` +
+    (conDebiti ? '. I debiti sono il residuo dei piani nella sezione Debiti.' : '. Aggiungi i tuoi mutui o prestiti nella sezione Debiti per vedere il patrimonio al netto dei debiti.');
 }
 
 function onChartFilterChange() {
   const tipo = document.getElementById('dash-filtro-tipo')?.value || 'totale';
   const valoreEl = document.getElementById('dash-filtro-valore');
   if (!valoreEl) return;
+  // Ricostruisce l'elenco solo se cambia il tipo di filtro, così la scelta fatta resta selezionata
+  const prima = valoreEl.value;
+  const riempi = voci => {
+    if (valoreEl.dataset.tipo !== tipo) {
+      valoreEl.innerHTML = voci.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
+      valoreEl.dataset.tipo = tipo;
+      if (voci.includes(prima)) valoreEl.value = prima;
+    }
+    valoreEl.style.display='';
+  };
   if (tipo === 'gruppo') {
-    valoreEl.innerHTML = Object.keys(DB.global.categorie?.SPESE||{}).map(g=>`<option value="${g}">${g}</option>`).join('');
-    valoreEl.style.display='';
+    riempi(Object.keys(DB.global.categorie?.SPESE||{}));
   } else if (tipo === 'categoria') {
-    valoreEl.innerHTML = allCategorie('SPESE').map(c=>`<option value="${c}">${c}</option>`).join('');
-    valoreEl.style.display='';
+    riempi(allCategorie('SPESE'));
   } else {
+    valoreEl.dataset.tipo = '';
     valoreEl.style.display='none';
   }
   DB.global.personalizzazioni.grafico.filtroTipo = tipo;
   DB.global.personalizzazioni.grafico.filtroValore = tipo !== 'totale' ? (valoreEl.value||'') : '';
   autoSave();
   renderMonthlyChart();
+  if (document.getElementById('dash-opz').style.display !== 'none') aggiornaOpzioniGrafico();
 }
 
 function initChartFilter() {
@@ -200,19 +324,21 @@ function initChartFilter() {
   const valoreEl = document.getElementById('dash-filtro-valore');
   if (!tipoEl || !valoreEl) return;
   tipoEl.value = g.filtroTipo || 'totale';
+  valoreEl.dataset.tipo = g.filtroTipo === 'gruppo' || g.filtroTipo === 'categoria' ? g.filtroTipo : '';
   if (g.filtroTipo === 'gruppo') {
-    valoreEl.innerHTML = Object.keys(DB.global.categorie?.SPESE||{}).map(gr=>`<option value="${gr}" ${gr===g.filtroValore?'selected':''}>${gr}</option>`).join('');
+    valoreEl.innerHTML = Object.keys(DB.global.categorie?.SPESE||{}).map(gr=>`<option value="${esc(gr)}" ${gr===g.filtroValore?'selected':''}>${esc(gr)}</option>`).join('');
     valoreEl.style.display='';
   } else if (g.filtroTipo === 'categoria') {
-    valoreEl.innerHTML = allCategorie('SPESE').map(c=>`<option value="${c}" ${c===g.filtroValore?'selected':''}>${c}</option>`).join('');
+    valoreEl.innerHTML = allCategorie('SPESE').map(c=>`<option value="${esc(c)}" ${c===g.filtroValore?'selected':''}>${esc(c)}</option>`).join('');
     valoreEl.style.display='';
   }
 }
 
 function renderDashboard() {
+  renderAvvisi();
   const at = annualTotals();
   const risparmio = at.reddito - at.spese - at.debiti;
-  const V = DB.global.valuta;
+  const V = esc(DB.global.valuta);
   document.getElementById('dash-title').textContent = 'Dashboard ' + annoAttivo;
 
   document.getElementById('kpi-grid').innerHTML = `
@@ -234,7 +360,7 @@ function renderDashboard() {
   else { entries.forEach(([g,v])=>{
     const col=getGruppoColore(g);
     donutHtml+=`<div style="margin-bottom:8px">
-      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:2px"><span style="font-weight:500">${g}</span><span style="color:${col};font-weight:600">${V} ${fmt(v)}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:2px"><span style="font-weight:500">${esc(g)}</span><span style="color:${col};font-weight:600">${V} ${fmt(v)}</span></div>
       <div class="bar-track"><div class="bar-fill" style="width:${(v/maxGruppo*100).toFixed(1)}%;background:${col}"></div></div>
       <div style="font-size:10px;color:var(--text2);margin-top:1px">${(v/total*100).toFixed(1)}%</div>
     </div>`;
@@ -245,7 +371,7 @@ function renderDashboard() {
   txAnno().filter(t=>t.tipo==='SPESE'&&txConfirmed(t)).forEach(t=>{txSplits(t).forEach(s=>{cats[s.categoria]=(cats[s.categoria]||0)+s.importo;});});
   const topCats=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,8);
   const maxCat=topCats[0]?.[1]||1;
-  document.getElementById('chart-top-cat').innerHTML=topCats.map(([c,v])=>`<div class="bar-row"><div class="bar-label">${c}</div><div class="bar-track"><div class="bar-fill" style="width:${(v/maxCat*100).toFixed(1)}%;background:var(--spese)"></div></div><div class="bar-value">${V} ${fmt(v)}</div></div>`).join('')||'<p style="color:var(--text2)">Nessun dato</p>';
+  document.getElementById('chart-top-cat').innerHTML=topCats.map(([c,v])=>`<div class="bar-row"><div class="bar-label">${esc(c)}</div><div class="bar-track"><div class="bar-fill" style="width:${(v/maxCat*100).toFixed(1)}%;background:var(--spese)"></div></div><div class="bar-value">${V} ${fmt(v)}</div></div>`).join('')||'<p style="color:var(--text2)">Nessun dato</p>';
 
   const mesePat=Math.min(selectedMese,12);
   const contiPat=getConti();
@@ -260,17 +386,17 @@ function renderDashboard() {
     const x1o=cx+R*Math.cos(start),y1o=cy+R*Math.sin(start),x2o=cx+R*Math.cos(end),y2o=cy+R*Math.sin(end);
     const x1i=cx+ir*Math.cos(end),y1i=cy+ir*Math.sin(end),x2i=cx+ir*Math.cos(start),y2i=cy+ir*Math.sin(start);
     const lg=angle>Math.PI?1:0;
-    svgPaths+=`<path d="M ${x1o} ${y1o} A ${R} ${R} 0 ${lg} 1 ${x2o} ${y2o} L ${x1i} ${y1i} A ${ir} ${ir} 0 ${lg} 0 ${x2i} ${y2i} Z" fill="${d.col}" opacity=".9"><title>${d.nome}: ${V} ${fmt(d.val)} (${(frac*100).toFixed(1)}%)</title></path>`;
+    svgPaths+=`<path d="M ${x1o} ${y1o} A ${R} ${R} 0 ${lg} 1 ${x2o} ${y2o} L ${x1i} ${y1i} A ${ir} ${ir} 0 ${lg} 0 ${x2i} ${y2i} Z" fill="${d.col}" opacity=".9"><title>${esc(d.nome)}: ${V} ${fmt(d.val)} (${(frac*100).toFixed(1)}%)</title></path>`;
     start=end;
   });
-  const patLegend=patPos.map(d=>`<div style="display:flex;align-items:center;gap:5px;margin-bottom:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${d.col};flex-shrink:0"></span><span style="font-size:10px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.icona} ${d.nome}</span><span style="font-size:10px;font-weight:600;color:${d.col}">${(d.val/totPat*100).toFixed(1)}%</span></div>`).join('');
-  const patCards=patData.map(d=>`<div style="padding:8px 10px;background:var(--row);border-radius:8px;border-left:3px solid ${d.col}"><div style="font-size:11px;color:var(--text2);margin-bottom:3px">${d.icona} ${d.nome}</div><div style="font-size:16px;font-weight:600;color:${d.col}">${V} ${fmt(d.val)}</div></div>`).join('');
+  const patLegend=patPos.map(d=>`<div style="display:flex;align-items:center;gap:5px;margin-bottom:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${d.col};flex-shrink:0"></span><span style="font-size:10px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.icona)} ${esc(d.nome)}</span><span style="font-size:10px;font-weight:600;color:${d.col}">${(d.val/totPat*100).toFixed(1)}%</span></div>`).join('');
+  const patCards=patData.map(d=>`<div style="padding:8px 10px;background:var(--row);border-radius:8px;border-left:3px solid ${d.col}"><div style="font-size:11px;color:var(--text2);margin-bottom:3px">${esc(d.icona)} ${esc(d.nome)}</div><div style="font-size:16px;font-weight:600;color:${d.col}">${V} ${fmt(d.val)}</div></div>`).join('');
   document.getElementById('patrimonio-box').innerHTML=`<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
     <div style="flex-shrink:0;text-align:center"><svg viewBox="0 0 ${DW} ${DW}" style="width:${DW}px;height:${DW}px;display:block">${svgPaths}</svg><div style="margin-top:6px">${patLegend}</div></div>
     <div style="flex:1;min-width:120px;display:grid;grid-template-columns:1fr 1fr;gap:6px">${patCards}</div>
   </div>`;
 
-  document.getElementById('saldi-head').innerHTML=`<tr><th>Mese</th><th style="text-align:right">Entrate</th><th style="text-align:right">Spese</th><th style="text-align:right">Debiti</th><th style="text-align:right">Saldo ${getConti()[0]?.nome||'Banca'}</th><th style="text-align:right">Risparmio</th></tr>`;
+  document.getElementById('saldi-head').innerHTML=`<tr><th>Mese</th><th style="text-align:right">Entrate</th><th style="text-align:right">Spese</th><th style="text-align:right">Debiti</th><th style="text-align:right">Saldo ${esc(getConti()[0]?.nome||'Banca')}</th><th style="text-align:right">Risparmio</th></tr>`;
   const mainConto=getConti()[0]?.nome||'Banca';
   let sbody='';
   for(let m=1;m<=12;m++){
@@ -280,6 +406,7 @@ function renderDashboard() {
     const risp=mt.reddito-mt.spese-mt.debiti;
     sbody+=`<tr><td><strong>${MESI[m-1]}</strong></td><td class="td-num amt-in">${V} ${fmt(mt.reddito)}</td><td class="td-num amt-out">${V} ${fmt(mt.spese)}</td><td class="td-num amt-debt">${V} ${fmt(mt.debiti)}</td><td class="td-num">${V} ${fmt(sb.inserito??sb.calcolato)}</td><td class="td-num ${risp>=0?'amt-in':'amt-out'}">${risp>=0?'+':''}${V} ${fmt(Math.abs(risp))}</td></tr>`;
   }
+  renderPatrimonio();
   document.getElementById('saldi-body').innerHTML=sbody||'<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text2)">Nessun dato per questo anno</td></tr>';
 }
 

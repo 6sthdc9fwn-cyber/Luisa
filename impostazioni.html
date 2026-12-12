@@ -6,8 +6,22 @@
 <title>Impostazioni — Finanze Personali</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
 <script src="tema.js"></script>
 <script src="icone.js"></script>
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 
@@ -28,7 +42,7 @@
       <div class="setting-row"><label>Nome</label><input id="s-nome" type="text" value="Andrea"></div>
       <div class="setting-row"><label>Valuta</label><input id="s-valuta" type="text" value="€"></div>
     </div>
-    <div class="settings-section" id="conti-section">
+    <div class="settings-section" id="conti-section" style="grid-column:1/-1">
       <h3><span data-ic="landmark" data-s="18"></span> Conti &amp; Saldi Iniziali</h3>
       <div id="conti-list"></div>
       <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
@@ -41,7 +55,7 @@
           <select id="new-conto-tipo" title="Tipo di conto" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit;outline:none;min-height:44px">
             <option value="banca">Bancario</option>
             <option value="investimenti">Investimenti</option>
-            <option value="entrambi">Entrambi</option>
+            <option value="entrambi">Misto (liquidità + invest.)</option>
           </select>
           <button class="btn btn-primary" onclick="addConto()"><span data-ic="plus" data-s="16"></span> Aggiungi</button>
         </div>
@@ -111,18 +125,21 @@ function renderContiList() {
       const tipoVal = c.tipo || (i === 0 ? 'banca' : 'investimenti');
       const colore = c.colore || '#004561';
       html += `<div style="display:grid;grid-template-columns:44px 32px 1fr 120px 110px 36px 36px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
-        <input type="text" value="${c.icona}" maxlength="4" style="width:44px;padding:6px;border:1px solid var(--border);border-radius:6px;font-size:18px;text-align:center;outline:none;font-family:inherit" onchange="updateContoField(${i},'icona',this.value)">
-        <input type="color" value="${colore}" title="Colore conto" style="width:32px;height:32px;border:1px solid var(--border);border-radius:6px;cursor:pointer;padding:2px" onchange="updateContoField(${i},'colore',this.value)">
-        <input type="text" value="${c.nome}" style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:15px;font-family:inherit;outline:none;min-height:40px;width:100%" onchange="renameContoInTransazioni('${c.nome}',this.value,${i})">
-        <input type="number" step="0.01" value="${si}" style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:15px;font-family:inherit;outline:none;min-height:40px;width:100%;text-align:right" onchange="updateSaldoInizialeInput(${i},this.value)">
+        <input type="text" value="${esc(c.icona)}" maxlength="4" style="width:44px;padding:6px;border:1px solid var(--border);border-radius:6px;font-size:18px;text-align:center;outline:none;font-family:inherit" onchange="updateContoField(${i},'icona',this.value)">
+        <input type="color" value="${colOk(colore)}" title="Colore conto" style="width:32px;height:32px;border:1px solid var(--border);border-radius:6px;cursor:pointer;padding:2px" onchange="updateContoField(${i},'colore',this.value)">
+        <input type="text" value="${esc(c.nome)}" style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:15px;font-family:inherit;outline:none;min-height:40px;width:100%" onchange="renameContoInTransazioni(${escA(c.nome)},this.value,${i})">
+        <input type="number" step="0.01" value="${esc(si)}" style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:15px;font-family:inherit;outline:none;min-height:40px;width:100%;text-align:right" onchange="updateSaldoInizialeInput(${i},this.value)">
         <select title="Tipo conto" onchange="updateContoField(${i},'tipo',this.value)" style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit;outline:none;min-height:36px;width:100%">
           <option value="banca" ${tipoVal==='banca'?'selected':''}>Banca</option>
           <option value="investimenti" ${tipoVal==='investimenti'?'selected':''}>${icona('report',16)} Invest.</option>
-          <option value="entrambi" ${tipoVal==='entrambi'?'selected':''}>${icona('shuffle',16)} Entrambi</option>
+          <option value="entrambi" ${tipoVal==='entrambi'?'selected':''}>${icona('shuffle',16)} Misto</option>
         </select>
         <button class="btn btn-icon btn-small" onclick="moveContoUp(${i})" ${i===0?'disabled':''} title="Sposta su">↑</button>
         <button class="btn btn-icon btn-small" style="color:var(--danger)" onclick="deleteContoAt(${i})" title="Elimina">×</button>
-      </div>`;
+      </div>${tipoVal === 'entrambi' ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0 10px 84px;border-bottom:1px solid var(--border);font-size:13px;color:var(--text2)">
+        <span>Conto misto: il saldo qui sopra è la <b>liquidità</b>. Valore <b>investito</b> a inizio ${annoAttivo}:</span>
+        <input type="number" step="0.01" value="${esc(c.saldoInizialeInvest?.[annoAttivo] ?? 0)}" style="width:120px;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:15px;font-family:inherit;outline:none;text-align:right" onchange="updateSaldoInizialeInvestInput(${i},this.value)">
+      </div>` : ''}`;
     });
     html += '</div>';
   }
@@ -131,6 +148,13 @@ function renderContiList() {
 
 function updateContoField(idx, field, value) {
   if (DB.global.conti[idx]) DB.global.conti[idx][field] = value;
+  autoSave();
+  if (field === 'tipo') renderContiList();
+}
+
+function updateSaldoInizialeInvestInput(idx, val) {
+  const c = DB.global.conti[idx]; if (!c) return;
+  setSaldoInizialeInvestAnno(c.nome, annoAttivo, parseFloat(val) || 0);
   autoSave();
 }
 
@@ -146,7 +170,16 @@ function renameContoInTransazioni(vecchioNome, nuovoNome, idx) {
   if (!nuovoNome) { toast('Il nome non può essere vuoto','error'); return; }
   if (getConti().some((c,i) => i !== idx && c.nome.toLowerCase() === nuovoNome.toLowerCase())) { toast('Nome già in uso','error'); return; }
   Object.values(DB.anni).forEach(anno => {
-    anno.transazioni.forEach(t => { if (t.conto === vecchioNome) t.conto = nuovoNome; });
+    anno.transazioni.forEach(t => {
+      if (t.conto === vecchioNome) t.conto = nuovoNome;
+      if (t.contoInvest === vecchioNome) t.contoInvest = nuovoNome;
+      if (t.contoDestinazione === vecchioNome) t.contoDestinazione = nuovoNome;
+    });
+  });
+  (DB.global.programmate || []).forEach(p => {
+    if (p.conto === vecchioNome) p.conto = nuovoNome;
+    if (p.contoInvest === vecchioNome) p.contoInvest = nuovoNome;
+    if (p.contoDestinazione === vecchioNome) p.contoDestinazione = nuovoNome;
   });
   Object.values(DB.anni).forEach(anno => {
     if (anno.saldiMensili[vecchioNome]) { anno.saldiMensili[nuovoNome] = anno.saldiMensili[vecchioNome]; delete anno.saldiMensili[vecchioNome]; }
@@ -199,9 +232,9 @@ function renderMetodiList() {
     metodi.forEach((m, i) => {
       const commissione = getCommissioneMetodo(m);
       html += `<div style="display:flex;align-items:center;gap:6px;background:var(--surface2);padding:6px 10px;border-radius:8px;border:1px solid var(--border)">
-        <input type="text" value="${m}" style="border:none;background:transparent;font-size:14px;font-family:inherit;outline:none;min-width:80px;max-width:160px" onchange="renameMetodo(${i},this.value)">
+        <input type="text" value="${esc(m)}" style="border:none;background:transparent;font-size:14px;font-family:inherit;outline:none;min-width:80px;max-width:160px" onchange="renameMetodo(${i},this.value)">
         <span style="font-size:11px;color:var(--text2);white-space:nowrap">Spesa fissa €</span>
-        <input type="number" step="0.01" min="0" value="${commissione || ''}" placeholder="0" title="Spesa applicata automaticamente ad ogni transazione con questo metodo" style="width:64px;border:1px solid var(--border);border-radius:6px;background:transparent;font-size:13px;font-family:inherit;outline:none;padding:4px 6px;text-align:right" onchange="setCommissioneMetodo(${i},this.value)">
+        <input type="number" step="0.01" min="0" value="${esc(commissione || '')}" placeholder="0" title="Spesa applicata automaticamente ad ogni transazione con questo metodo" style="width:64px;border:1px solid var(--border);border-radius:6px;background:transparent;font-size:13px;font-family:inherit;outline:none;padding:4px 6px;text-align:right" onchange="setCommissioneMetodo(${i},this.value)">
         <button class="btn btn-icon btn-small" style="color:var(--danger);padding:0 4px;min-width:20px" onclick="deleteMetodoAt(${i})" title="Elimina">×</button>
       </div>`;
     });

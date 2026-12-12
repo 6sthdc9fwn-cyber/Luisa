@@ -6,9 +6,23 @@
 <title>Report — Finanze Personali</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
 <script src="tema.js"></script>
 <script src="icone.js"></script>
 <link rel="stylesheet" href="report.css">
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 
@@ -41,6 +55,7 @@
 <div id="toast-container"></div>
 
 <script src="db.js"></script>
+<script src="grafici.js"></script>
 <script src="report.js"></script>
 <script>
 const PAGE_ID = 'report';

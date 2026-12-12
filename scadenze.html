@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scadenze — Finanze Personali</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanze">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script src="pwa.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vault.js"></script>
+<script src="sync.js"></script>
+<script src="tema.js"></script>
+<script src="icone.js"></script>
+<style>
+.sc-top{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.sc-list{display:flex;flex-direction:column;gap:10px}
+.sc-item{display:flex;align-items:center;gap:14px;padding:14px 18px;flex-wrap:wrap}
+.sc-data{width:64px;flex:none;text-align:center;border-radius:10px;padding:6px 0;background:color-mix(in srgb,var(--text2) 10%,transparent)}
+.sc-data b{display:block;font-size:22px;line-height:1.1;color:var(--text)}
+.sc-data span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text2)}
+.sc-info{flex:1;min-width:180px}
+.sc-info b{color:var(--text);font-size:16px}
+.sc-info div{font-size:13px;color:var(--text2);margin-top:2px}
+.sc-stato{font-size:12px;font-weight:600;padding:3px 10px;border-radius:12px;white-space:nowrap}
+.sc-stato.scaduta{background:color-mix(in srgb,var(--spese) 15%,transparent);color:var(--spese)}
+.sc-stato.vicina{background:color-mix(in srgb,var(--oro,#d39b1d) 18%,transparent);color:var(--oro,#d39b1d)}
+.sc-stato.ok{background:color-mix(in srgb,var(--text2) 12%,transparent);color:var(--text2)}
+.sc-acts{display:flex;gap:6px;align-items:center}
+.sc-sec{font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin:28px 0 10px}
+.sc-prog td{white-space:nowrap}
+</style>
+<link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+
+<script src="shell.js"></script>
+
+<main id="main">
+  <div class="sc-top">
+    <div class="page-header" style="margin:0">
+      <h2>Scadenze</h2>
+      <p>Bollo, assicurazioni, revisione, tasse e documenti: te li ricorda la dashboard</p>
+    </div>
+    <button class="btn btn-primary" onclick="apriForm()"><span data-ic="plus" data-s="16"></span> Nuova scadenza</button>
+  </div>
+  <div class="sc-list" id="sc-list"></div>
+  <div class="card" id="sc-empty" style="display:none">
+    <div class="empty">
+      <div class="icon"><span data-ic="bell" data-s="40"></span></div>
+      <p>Nessuna scadenza</p>
+      <p style="font-size:14px;margin-top:6px">Aggiungi bollo, assicurazione, revisione, rinnovo di documenti…</p>
+    </div>
+  </div>
+  <div id="sc-prog"></div>
+  <details id="sc-fatte" style="margin-top:20px;color:var(--text2)"></details>
+</main>
+
+<div class="form-modal-backdrop" id="sc-backdrop">
+  <div class="form-modal">
+    <h3 id="sc-form-title"><span data-ic="bell" data-s="18"></span> Nuova scadenza</h3>
+    <div class="form-grid">
+      <div class="form-group full"><label for="sf-titolo">Cosa scade *</label><input type="text" id="sf-titolo" placeholder="es. Bollo auto Panda" list="sf-suggerimenti"><datalist id="sf-suggerimenti"></datalist></div>
+      <div class="form-group"><label for="sf-tipo">Tipo</label><select id="sf-tipo"><option>Auto</option><option>Assicurazione</option><option>Casa</option><option>Tasse</option><option>Documento</option><option>Garanzia</option><option>Salute</option><option>Altro</option></select></div>
+      <div class="form-group"><label for="sf-data">Data di scadenza *</label><input type="date" id="sf-data"></div>
+      <div class="form-group"><label for="sf-ripeti">Si ripete</label><select id="sf-ripeti"><option value="0">No, una volta</option><option value="1">Ogni mese</option><option value="3">Ogni 3 mesi</option><option value="6">Ogni 6 mesi</option><option value="12">Ogni anno</option><option value="24">Ogni 2 anni</option><option value="60">Ogni 5 anni</option><option value="120">Ogni 10 anni</option></select></div>
+      <div class="form-group"><label for="sf-preavviso">Avvisami prima di (giorni)</label><input type="number" id="sf-preavviso" min="0" max="365" step="1" value="15"></div>
+      <div class="form-group"><label for="sf-importo">Importo previsto (€)</label><input type="number" id="sf-importo" min="0" step="0.01" placeholder="facoltativo"></div>
+      <div class="form-group full"><label for="sf-note">Note</label><textarea id="sf-note" placeholder="targa, numero polizza, dove pagare…"></textarea></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="chiudiForm()">Annulla</button>
+      <button class="btn btn-primary" onclick="salva()"><span data-ic="save" data-s="16"></span> Salva</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirm-backdrop">
+  <div id="confirm-box">
+    <h4 id="confirm-title">Conferma</h4>
+    <p id="confirm-msg"></p>
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="confirmReject()">Annulla</button>
+      <button class="btn btn-danger" id="confirm-ok-btn" onclick="confirmAccept()">Elimina</button>
+    </div>
+  </div>
+</div>
+<div id="toast-container"></div>
+
+<script src="db.js"></script>
+<script>
+const PAGE_ID = 'scadenze';
+const RIPETI = { 0: '', 1: 'ogni mese', 3: 'ogni 3 mesi', 6: 'ogni 6 mesi', 12: 'ogni anno', 24: 'ogni 2 anni', 60: 'ogni 5 anni', 120: 'ogni 10 anni' };
+const SUGGERIMENTI = ['Bollo auto', 'Assicurazione auto', 'Revisione auto', 'Tagliando', 'Assicurazione casa', 'IMU (acconto)', 'IMU (saldo)', 'Dichiarazione dei redditi (730)', 'TARI', 'Canone RAI', 'Carta d’identità', 'Passaporto', 'Patente', 'Tessera sanitaria', 'Garanzia'];
+let editing = null;
+
+const scadenze = () => (DB.global.scadenze = DB.global.scadenze || []);
+function renderCurrentPage() { render(); }
+
+function aggiungiMesi(iso, mesi) {
+  const d = dataLocale(iso), g = d.getDate();
+  const t = new Date(d.getFullYear(), d.getMonth() + mesi, 1);
+  t.setDate(Math.min(g, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
+  return isoData(t);
+}
+
+function render() {
+  const oggi = isoData(new Date());
+  const attive = scadenze().filter(x => !x.fatto).sort((a, b) => a.data.localeCompare(b.data));
+  const fatte = scadenze().filter(x => x.fatto);
+  document.getElementById('sc-empty').style.display = attive.length ? 'none' : '';
+  document.getElementById('sc-list').innerHTML = attive.map(x => {
+    const gg = giorniTra(oggi, x.data), pre = x.preavviso ?? 15;
+    const st = gg < 0 ? ['scaduta', `Scaduta da ${-gg} ${-gg === 1 ? 'giorno' : 'giorni'}`] : gg <= pre ? ['vicina', gg === 0 ? 'Scade oggi' : gg === 1 ? 'Domani' : `Tra ${gg} giorni`] : ['ok', gg < 60 ? `Tra ${gg} giorni` : `Tra ${Math.round(gg / 30)} mesi`];
+    const d = dataLocale(x.data);
+    return `<div class="card sc-item">
+      <div class="sc-data"><b>${d.getDate()}</b><span>${MESI_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}</span></div>
+      <div class="sc-info"><b>${esc(x.titolo)}</b><div>${esc(x.tipo || '')}${RIPETI[x.ripeti] ? ' · ' + RIPETI[x.ripeti] : ''}${x.importo ? ' · ' + fmtEur(x.importo) : ''}${x.note ? ' · ' + esc(x.note) : ''}</div></div>
+      <span class="sc-stato ${st[0]}">${st[1]}</span>
+      <div class="sc-acts">
+        <button class="btn btn-secondary btn-small" onclick="fatto(${escA(x.id)})" title="${x.ripeti ? 'Fatto: sposta alla prossima scadenza' : 'Fatto'}">${icona('tick', 16)} Fatto</button>
+        <button class="btn btn-icon btn-small" onclick="apriForm(${escA(x.id)})" title="Modifica">${icona('pencil', 16)}</button>
+        <button class="btn btn-icon btn-small" onclick="elimina(${escA(x.id)})" title="Elimina">${icona('trash', 16)}</button>
+      </div></div>`;
+  }).join('');
+
+  // dalle spese programmate annuali/semestrali: solo da vedere
+  const regole = (DB.global.programmate || []).filter(p => ['Annuale', 'Semestrale'].includes(p.periodicita) && (!p.dataFine || p.dataFine >= oggi))
+    .map(p => ({ p, d: prossimaScadenzaRegola(p, oggi) })).filter(x => x.d).sort((a, b) => a.d.localeCompare(b.d));
+  document.getElementById('sc-prog').innerHTML = regole.length ? `<div class="sc-sec">Dalle spese programmate (annuali e semestrali)</div>
+    <div class="card"><div class="table-wrap"><table class="sc-prog"><thead><tr><th>Spesa</th><th>Prossima</th><th style="text-align:right">Importo</th><th>Periodicità</th></tr></thead><tbody>` +
+    regole.map(x => `<tr><td>${esc(x.p.descrizione)}</td><td>${formatDateIt(x.d)} <span style="color:var(--text2);font-size:12px">(tra ${giorniTra(oggi, x.d)} gg)</span></td><td class="td-num">${fmtEur(x.p.importo)}</td><td>${esc(x.p.periodicita)}</td></tr>`).join('') +
+    `</tbody></table></div></div>` : '';
+
+  const f = document.getElementById('sc-fatte');
+  f.style.display = fatte.length ? '' : 'none';
+  f.innerHTML = `<summary style="cursor:pointer">${fatte.length} scadenze completate</summary>` + fatte.map(x =>
+    `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)"><span style="flex:1">${esc(x.titolo)} · ${formatDateIt(x.data)}</span><button class="btn btn-icon btn-small" onclick="elimina(${escA(x.id)})" title="Elimina">${icona('trash', 16)}</button></div>`).join('');
+}
+
+function fatto(id) {
+  const x = scadenze().find(s => s.id === id);
+  if (!x) return;
+  (x.storico = x.storico || []).push({ data: x.data, fattoIl: isoData(new Date()) });
+  if (x.ripeti > 0) {
+    // si passa alla prossima scadenza futura (se ne sono saltate più di una, tutte)
+    const oggi = isoData(new Date());
+    do { x.data = aggiungiMesi(x.data, +x.ripeti); } while (x.data < oggi);
+    toast(`“${x.titolo}”: prossima scadenza il ${formatDateIt(x.data)}`, 'success');
+  } else { x.fatto = true; toast(`“${x.titolo}” completata`, 'success'); }
+  autoSave(); render();
+}
+
+function elimina(id) {
+  const x = scadenze().find(s => s.id === id);
+  if (!x) return;
+  showConfirm('Elimina scadenza', `Eliminare “${x.titolo}”?`, 'Elimina', () => {
+    DB.global.scadenze = scadenze().filter(s => s.id !== id);
+    autoSave(); render(); toast('Scadenza eliminata');
+  });
+}
+
+function apriForm(id) {
+  editing = id || null;
+  const x = id ? scadenze().find(s => s.id === id) : null;
+  document.getElementById('sc-form-title').innerHTML = icona('bell', 18) + (x ? ' Modifica scadenza' : ' Nuova scadenza');
+  document.getElementById('sf-titolo').value = x ? x.titolo : '';
+  document.getElementById('sf-tipo').value = x ? (x.tipo || 'Altro') : 'Auto';
+  document.getElementById('sf-data').value = x ? x.data : '';
+  document.getElementById('sf-ripeti').value = x ? String(x.ripeti || 0) : '12';
+  document.getElementById('sf-preavviso').value = x ? (x.preavviso ?? 15) : 15;
+  document.getElementById('sf-importo').value = x && x.importo ? x.importo : '';
+  document.getElementById('sf-note').value = x ? (x.note || '') : '';
+  document.getElementById('sf-suggerimenti').innerHTML = SUGGERIMENTI.map(s => `<option value="${esc(s)}">`).join('');
+  document.getElementById('sc-backdrop').classList.add('open');
+  setTimeout(() => document.getElementById('sf-titolo').focus(), 50);
+}
+function chiudiForm() { document.getElementById('sc-backdrop').classList.remove('open'); }
+
+function salva() {
+  const titolo = document.getElementById('sf-titolo').value.trim();
+  const data = document.getElementById('sf-data').value;
+  if (!titolo || !data) { toast('Scrivi cosa scade e la data', 'error'); return; }
+  const x = editing ? scadenze().find(s => s.id === editing) : { id: 's' + Date.now() + Math.random().toString(36).slice(2, 6) };
+  Object.assign(x, {
+    titolo, data, tipo: document.getElementById('sf-tipo').value,
+    ripeti: parseInt(document.getElementById('sf-ripeti').value) || 0,
+    preavviso: Math.max(0, parseInt(document.getElementById('sf-preavviso').value) || 0),
+    importo: parseFloat(document.getElementById('sf-importo').value) || null,
+    note: document.getElementById('sf-note').value.trim()
+  });
+  if (editing) delete x.fatto;
+  else scadenze().push(x);
+  autoSave(); chiudiForm(); render();
+  toast(editing ? 'Scadenza aggiornata' : 'Scadenza aggiunta', 'success');
+  applicaSezioni();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('sc-backdrop').classList.contains('open')) chiudiForm(); });
+
+// INIT
+initDB();
+renderNavUser();
+document.querySelector(`[data-page="${PAGE_ID}"]`).classList.add('active');
+updateAnnoUI();
+render();
+</script>
+</body>
+</html>
